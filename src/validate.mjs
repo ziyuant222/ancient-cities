@@ -65,18 +65,23 @@ function identifier(id, label) {
   check(validId(id), label + ' 需以英文小写字母开头，仅含小写字母、数字和短横线，最多 42 字符')
 }
 export function validateSite(s) {
-  record(s, 'id name kind at text uncertain evidence size levels bays angle view', '地标')
+  record(s, 'id name kind at text uncertain evidence size levels bays angle view approach', '地标')
   identifier(s.id, '地标 ID')
   string(s.name, '地标名称', 32)
   check(typeof s.kind === 'string' && Object.hasOwn(kinds, s.kind), '请选择建筑类型')
   point(s.at, s.name + ' 坐标', ...coords)
   string(s.text, '地标介绍', 480)
   string(s.uncertain, '推演部分', 360)
+  if (s.approach !== undefined) {
+    list(s.approach, '步行视角', 3)
+    point(s.approach.slice(0, 2), '相对位置', -160, 160)
+    num(s.approach[2], -40, 65, '俯仰角')
+  }
   if (s.view !== undefined) pose(s.view, '地标视角')
   if (s.angle !== undefined) num(s.angle, -360, 360, '朝向')
   if (s.size !== undefined) num(s.size, 0.3, 2, '缩放')
   if (s.levels !== undefined) {
-    num(s.levels, 1, 15, '层数')
+    num(s.levels, 1, ['hall', 'gate'].includes(s.kind) ? 2 : 15, '层数')
     check(Number.isInteger(s.levels), '层数须为整数')
   }
   if (s.bays !== undefined) {

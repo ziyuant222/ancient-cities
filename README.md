@@ -9,9 +9,9 @@
 | [唐长安](https://ziyuant222.github.io/ancient-cities/?city=changan) | 含元殿、朱雀大街五桥、东西两市 | 8 | [changan.json](cities/changan.json) |
 | [北宋汴京](https://ziyuant222.github.io/ancient-cities/?city=bianjing) | 虹桥、州桥与汴河水门 | 8 | [bianjing.json](cities/bianjing.json) |
 | [南宋临安](https://ziyuant222.github.io/ancient-cities/?city=linan) | 雷峰塔、苏堤、临安御街 | 7 | [linan.json](cities/linan.json) |
-| [明清北京](https://ziyuant222.github.io/ancient-cities/?city=beijing) | 宫城、钟鼓楼与外城中轴 | 8 | [beijing.json](cities/beijing.json) |
+| [明清北京](https://ziyuant222.github.io/ancient-cities/?city=beijing) | 太和门、内外金水桥、钟鼓楼与外城中轴 | 11 | [beijing.json](cities/beijing.json) |
 
-**复原边界**　首版收录 31 处地标。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、景物和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
+**复原边界**　首版收录 34 处地标及 45 条依据。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、景物和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
 
 ## 怎么逛
 
@@ -39,7 +39,7 @@ npm run dev
 | 命令 | 作用 |
 | --- | --- |
 | `npm run check` | 检查全部城市、来源和 TypeScript 类型 |
-| `npm test` | 检查导入、冲突、异常值和提案往返 |
+| `npm test` | 检查导入、冲突、异常值、提案往返和四城步行路线 |
 | `npm run test:browser` | 开发服务器运行时，用本机 Chrome 验证四城与编辑流程，截图保存在 `.local/browser` |
 | `npm run build` | 执行检查、测试并生成可静态部署的 `dist/` 和 `dist/data/` |
 | `npm run preview` | 本地预览构建产物 |

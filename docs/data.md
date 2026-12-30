@@ -30,6 +30,7 @@
 | `evidence` | 1 至 10 条依据。每条包括 `basis`（考古、文献、研究、遗存之一）、`claim`（具体支持的判断）、`title`（题名和出处）、`url`（HTTPS 链接）。 |
 | `size`、`angle` | 可选。缩放 0.3 到 2，默认 1。绕 Y 轴旋转角度，0 朝南，90 朝东。 |
 | `levels`、`bays` | 可选。适用模板的层数或檐数、开间数，整数。请逐处核对实际依据和模板用途。 |
+| `approach` | 可选。步行相对起点 `[向右偏移,向前偏移,仰角]`。前方为建筑朝向，默认南，偏移随建筑一同旋转缩放。 |
 | `view` | 可选，详情和导览用的相机，格式同 `home`。 |
 
 ```text
@@ -37,7 +38,8 @@ palace    宫殿与双阙     hall       大殿          gate       城门
 tower     楼阁           pagoda    木檐塔        brick      方形砖塔
 iron      八角砖塔       temple    寺院          circle     圆形坛殿
 garden    园林           market    市集          pavilion   水榭
-five      五桥           stone     平桥          bow        木拱桥
+five      五桥           seven     七桥          courtgate  殿式宫门
+stone     平桥           bow       木拱桥
 street    街巷           watergate 水门          causeway   堤桥
 ```
 

@@ -9,6 +9,7 @@ export const sitePose = (s: Site): Pose => {
   let y =
     (
       {
+        courtgate: 8,
         gate: 13,
         iron: 25,
         pagoda: 18,
@@ -32,6 +33,8 @@ export const sitePose = (s: Site): Pose => {
 export function labelHeight(site: Site) {
   const kinds: Record<string, number> = {
     tower: 9 * (site.levels ?? 3) + 6,
+    courtgate: 21,
+    seven: 6,
     gate: 31,
     hall: 35,
     palace: 38,
@@ -241,18 +244,38 @@ export class Navigation {
     const city = this.v.pen.city
     if (this.mode === 'vista') this.before = [...this.v.pose]
     let [x, z, yaw] = city.walk
+    let pitch = 5
     if (s) {
-      yaw = sitePose(s)[4]
-      const f =
-        s.kind === 'palace'
-          ? 68
-          : s.kind === 'hall'
-            ? 49
-            : s.kind === 'bow' || s.kind === 'stone'
-              ? 34
-              : radiusOf(s) + 12
-      x = s.at[0] + Math.sin(yaw * radians) * f
-      z = s.at[1] + Math.cos(yaw * radians) * f
+      // Orbit views often look across a river or a roof. Enter on the approach to the site.
+      const a = (s.angle ?? 0) * radians
+      const k = s.size ?? 1
+      const [u, w, tilt] =
+        s.approach ??
+        {
+          palace: [0, 91, 8],
+          gate: [0, 54, 10],
+          hall: [0, 69, 11],
+          courtgate: [0, 34, 10],
+          brick: [0, 45, 25],
+          tower: [0, 38, 18],
+          iron: [0, 38, 26],
+          pagoda: [0, 39, 24],
+          market: [0, 22, 3],
+          street: [0, 30, 5],
+          pavilion: [0, 24, 8],
+          temple: [0, 26, 7],
+          garden: [0, 34, 6],
+          causeway: [0, 55, 4],
+          stone: [0, 38, 3],
+          bow: [0, 41, 8],
+          five: [0, 30, 5],
+          seven: [0, 32, 5],
+          watergate: [40, 25, 7],
+          circle: [0, 61, 13],
+        }[s.kind]
+      pitch = tilt
+      x = s.at[0] + k * (u * Math.cos(a) + w * Math.sin(a))
+      z = s.at[1] + k * (w * Math.cos(a) - u * Math.sin(a))
     }
     const [X, Z] = this.findClear(x, z)
     this.animation = undefined
@@ -260,7 +283,7 @@ export class Navigation {
     this.walkX = X
     this.walkZ = Z
     this.yaw = s ? Math.atan2(X - s.at[0], Z - s.at[1]) : yaw * radians
-    this.pitch = s?.kind === 'bow' ? 0.13 : 0.095
+    this.pitch = pitch * radians
     this.eye = (this.v.pen.ground.height(X, Z) ?? 0) + 1.96
     this.clearKeys()
     this.walk(0)
@@ -300,8 +323,10 @@ export class Navigation {
     const dx = (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) * speed,
       dz = (-x * Math.sin(this.yaw) - z * Math.cos(this.yaw)) * speed
     const g = this.v.pen.ground
-    if (g.height(this.walkX + dx, this.walkZ) !== null) this.walkX += dx
-    if (g.height(this.walkX, this.walkZ + dz) !== null) this.walkZ += dz
+    const floor = g.height(this.walkX, this.walkZ) ?? 0
+    if (dx && g.canStep(this.walkX + dx, this.walkZ, floor)) this.walkX += dx
+    if (dz && g.canStep(this.walkX, this.walkZ + dz, g.height(this.walkX, this.walkZ) ?? floor))
+      this.walkZ += dz
     this.eye += ((g.height(this.walkX, this.walkZ) ?? 0) + 1.96 - this.eye) * Math.min(1, dt * 14)
     if (x || z) this.pace += dt * 10
     this.v.camera.position.set(this.walkX, this.eye + Math.sin(this.pace) * 0.034, this.walkZ)

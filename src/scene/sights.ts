@@ -1,6 +1,16 @@
 import type { Site } from '../types'
 import { baysOf, levelsOf } from '../catalog.mjs'
-import { balustrade, corridor, hall, lamp, pavilion, plinth, roof, sides } from './architecture'
+import {
+  balustrade,
+  corridor,
+  hall,
+  lamp,
+  pavilion,
+  plinth,
+  roof,
+  sides,
+  steps,
+} from './architecture'
 import { shop, tree, market, stall } from './life'
 import type { Pen } from './pen'
 import { radians, tint } from './geometry'
@@ -16,6 +26,8 @@ function palace(p: Pen, bays: number) {
       plinth(p, 25, 25, 7)
       p.at(0, 7, 0, 0, 1, () => hall(p, 15, 13, 7.8, 5, 2))
     })
+    p.block(x, 6, 9, 28)
+    p.block(side * 46, -6, 28, 9)
     p.box(x, 3.15, 6, 9, 6.3, 28, pal.wall)
     p.box(side * 46, 3.15, -6, 28, 6.3, 9, pal.wall)
     corridor(p, x, 6.3, 6, 24, Math.PI / 2)
@@ -92,6 +104,7 @@ function pagoda(p: Pen, f: Site) {
   const color = brick ? '#d7ae7d' : iron ? '#784d3b' : '#a94126'
   const h = iron ? 3.9 : brick ? 7.3 : 7.9
   const pal = p.palette
+  p.block(0, 0, brick ? 21 : 15, brick ? 21 : 15)
   plinth(p, brick ? 29 : 25, brick ? 29 : 25, 2, 1, true)
   for (const side of sides)
     for (const j of [-1, 0, 1]) tree(p, side * 18, 14 * j, p.rand(9, 15), brick ? 'pine' : 'round')
@@ -180,6 +193,7 @@ function qinian(p: Pen) {
   for (let j = 0; j < 3; j++) {
     const r = 38 - 4 * j,
       y = 2 * j + 1
+    p.terrace(2 * r, 2 * r, y + 1, true)
     p.add('round', 0, y, 0, 2 * r, 2, 2 * r, pal.stone)
     p.add('round', 0, y + 0.8, 0, 2 * r + 0.7, 0.39, 2 * r + 0.7, '#f4edda')
     for (let i = 0; i < 36; i++)
@@ -188,7 +202,9 @@ function qinian(p: Pen) {
           balustrade(p, 0, 0, r - 0.58, ((r - 0.55) * TAU) / 36),
         )
   }
-  p.block(0, 0, 61, 61)
+  p.block(0, 0, 25, 25)
+  for (let i = 0; i < 4; i++)
+    p.at(0, 0, 0, i * Math.PI * 0.5, 1, () => steps(p, 0, 29, 0, 6, 5.6, 13))
   p.add('round', 0, 11.75, 0, 25, 11.5, 25, pal.red)
   for (let i = 0; i < 12; i++)
     p.at(0, 6, 0, (TAU * i) / 12, 1, () => {
@@ -210,16 +226,16 @@ function qinian(p: Pen) {
 }
 function bridge(p: Pen, f: Site) {
   const isArch = f.kind === 'bow',
-    isFive = f.kind === 'five',
-    stone = f.kind === 'stone',
+    multi = f.kind === 'five' || f.kind === 'seven',
+    stone = f.kind === 'stone' || (multi && p.city.theme === 'capital'),
     pal = p.palette
-  for (const i of isFive ? [-2, -1, 0, 1, 2] : [0]) {
-    const width = isFive ? (i === 0 ? 12 : 8) : stone ? 24 : 12,
-      length = isFive ? 28 : stone ? 51 : 55
-    const h = (v: number) => 0.25 + (1 - v * v * 4) * (isArch ? 8 : isFive ? 1.5 : 2.85)
+  for (const i of f.kind === 'seven' ? [-3, -2, -1, 0, 1, 2, 3] : multi ? [-2, -1, 0, 1, 2] : [0]) {
+    const width = multi ? (i === 0 ? 12 : 8) : stone ? 24 : 12,
+      length = multi ? 28 : stone ? 51 : 55
+    const h = (v: number) => 0.25 + (1 - v * v * 4) * (isArch ? 8 : multi ? 1.5 : 2.85)
     const color = stone ? '#cebca3' : '#935434',
       post = stone ? pal.stone : '#97381e'
-    p.at(i * 17, 0, 0, 0, 1, () => {
+    p.at(i * 17 * (Math.abs(i) === 3 ? 1.23 : 1), 0, 0, 0, 1, () => {
       const b = p.base
       p.ground.bridges.push({
         x: b.x,
@@ -229,7 +245,7 @@ function bridge(p: Pen, f: Site) {
         len: length * b.s,
         high: (t) => (h(t) + 0.27) * b.s,
       })
-      const n = isArch ? 40 : isFive ? 12 : 22
+      const n = isArch ? 40 : multi ? 12 : 22
       for (let j = 0; j < n; j++) {
         const t = j / n - 0.5,
           T = (j + 1) / n - 0.5,
@@ -298,6 +314,22 @@ export function sight(p: Pen, f: Site) {
         }
         break
       }
+      case 'courtgate': {
+        plinth(p, 49, 14, 2.1)
+        steps(p, 0, -7, 0, 2.1, 10, 2.667, Math.PI)
+        p.at(0, 2.1, 0, 0, 1, () => hall(p, 39, 12, 7.3, bays, 2, p.palette.roof, true))
+        for (const side of sides) {
+          corridor(p, side * 39, 0, 0, 29)
+          p.box(side * 14, 5, 0, 17, 6.2, 0.62, p.palette.red)
+          p.block(side * 14, 0, 17, 0.62)
+          for (let j = 0; j < 4; j++) {
+            const x = side * (6.3 + j * 4.2)
+            p.box(x, 5.1, 0.4, 3.3, 4.4, 0.44, p.palette.wood)
+            p.box(x, 5.4, 0.69, 2.93, 2.9, 0.12, '#826345', 0, 'window')
+          }
+        }
+        break
+      }
       case 'gate':
         gate(p, f, bays)
         break
@@ -312,6 +344,7 @@ export function sight(p: Pen, f: Site) {
       case 'circle':
         qinian(p)
         break
+      case 'seven':
       case 'five':
       case 'bow':
       case 'stone':

@@ -14,6 +14,8 @@ export type Kind =
   | 'market'
   | 'pavilion'
   | 'five'
+  | 'seven'
+  | 'courtgate'
   | 'stone'
   | 'bow'
   | 'street'
@@ -38,6 +40,7 @@ export type Site = {
   bays?: number
   angle?: number
   view?: Pose
+  approach?: [number, number, number] // relative to site: right, front, pitch in degrees
 }
 export type Way = {
   kind: 'road' | 'avenue' | 'river' | 'wall' | 'moat' | 'causeway'

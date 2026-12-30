@@ -265,6 +265,7 @@ export class Editor {
         site[key] = +read(key)
       else delete site[key]
     }
+    if (this.selected && this.selected.kind !== site.kind) delete site.approach
     if (this.selected) moveView(this.selected, site)
     const p: Proposal = {
       version: 1,
@@ -313,7 +314,7 @@ export class Editor {
     const p = this.current!
     const title =
       '[' + labels[p.action] + '] ' + (p.city?.name ?? this.c.name + ' · ' + p.site!.name)
-    const body = issueBody(p)
+    const body = issueBody(p, true)
     const link = repo + '/issues/new?title=' + encodeURIComponent(title)
     const full = link + '&body=' + encodeURIComponent(body)
     const long = full.length > 7350
@@ -365,7 +366,7 @@ export class Editor {
         downloadJson(this.current!, 'proposal-' + this.current!.cityId)
         break
       case 'copyProposal':
-        copy(issueBody(this.current!))
+        copy(issueBody(this.current!, $<HTMLInputElement>('#consent').checked))
         break
       default:
         return false

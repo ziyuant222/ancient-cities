@@ -35,7 +35,7 @@ export function insideLot(f: Site, x: number, z: number, pad = 0) {
     Math.abs(dx * c - dz * s) < w * 0.5 * sc + pad && Math.abs(dx * s + dz * c) < d * 0.5 * sc + pad
   )
 }
-type Rect = { x: number; z: number; c: number; s: number; w: number; d: number }
+type Rect = { floor: number; x: number; z: number; c: number; s: number; w: number; d: number }
 export class Ground {
   plan: Plan
   segments: Segment[] = []
@@ -49,7 +49,36 @@ export class Ground {
     len: number
     high: (t: number) => number
   }[] = []
+  terraces: {
+    x: number
+    z: number
+    angle: number
+    width: number
+    len: number
+    top: number
+    round: boolean
+  }[] = []
+  approaches: Segment[] = []
   constructor(public city: City) {
+    for (const site of city.sites) {
+      if (!site.approach) continue
+      const [u, w] = site.approach,
+        a = (site.angle ?? 0) * radians,
+        k = site.size ?? 1
+      const dx = k * (u * Math.cos(a) + w * Math.sin(a)),
+        dz = k * (w * Math.cos(a) - u * Math.sin(a))
+      const length = Math.hypot(dx, dz)
+      if (length < 0.1) continue
+      this.approaches.push({
+        a: site.at,
+        b: [site.at[0] + dx, site.at[1] + dz],
+        dx,
+        dz,
+        length,
+        w: 9,
+        kind: 'road',
+      })
+    }
     this.plan = city.plan ?? (starterPlan(city.theme) as Plan)
     for (const way of this.plan.ways)
       for (let i = 1; i < way.points.length; i++) {
@@ -69,16 +98,28 @@ export class Ground {
       this.plan.lakes.some((l) => contains(l, x, z))
     )
   }
+  inApproach(x: number, z: number, pad = 0) {
+    return this.approaches.some((s) => segDistance(s, x, z) < s.w * 0.5 + pad)
+  }
   busy(x: number, z: number, pad = 0) {
     return (
+      this.inApproach(x, z, pad) ||
       this.city.sites.some((s) => insideLot(s, x, z, pad)) ||
       this.segments.some((s) => segDistance(s, x, z) < s.w / 2 + pad) ||
       this.plan.lakes.some((l) => contains(l, x, z))
     )
   }
-  collision(x: number, z: number, w: number, d: number, yaw: number) {
+  collision(x: number, z: number, w: number, d: number, yaw: number, floor = 0) {
     const half = Math.max(w, d) * 0.72 + 1
-    const rect = { x, z, w: w / 2 + 0.42, d: d / 2 + 0.42, c: Math.cos(yaw), s: Math.sin(yaw) }
+    const rect = {
+      x,
+      z,
+      floor,
+      w: w / 2 + 0.42,
+      d: d / 2 + 0.42,
+      c: Math.cos(yaw),
+      s: Math.sin(yaw),
+    }
     for (let u = Math.floor((x - half) / 16); u <= Math.floor((x + half) / 16); u++)
       for (let v = Math.floor((z - half) / 16); v <= Math.floor((z + half) / 16); v++) {
         const k = u + v * 1024
@@ -88,22 +129,46 @@ export class Ground {
   }
   height(x: number, z: number) {
     if (Math.abs(x) > 500 || Math.abs(z) > 500) return null
+    // Stair ramps and decks can span water. Storeys above the walker do not seal the gate below.
+    let floor: number | null = null
     for (const path of this.bridges) {
       const dx = x - path.x,
         dz = z - path.z,
         c = Math.cos(path.angle),
         s = Math.sin(path.angle)
       const t = (dx * s + dz * c) / path.len
-      if (Math.abs(dx * c - dz * s) < path.width / 2 - 0.28 && Math.abs(t) <= 0.5)
-        return path.high(t)
+      if (Math.abs(dx * c - dz * s) < path.width / 2 - 0.28 && Math.abs(t) <= 0.500001) {
+        floor = path.high(t)
+        break
+      }
     }
+    if (floor === null) {
+      for (const slab of this.terraces) {
+        const dx = x - slab.x,
+          dz = z - slab.z,
+          c = Math.cos(slab.angle),
+          s = Math.sin(slab.angle)
+        const inside = slab.round
+          ? Math.hypot(dx, dz) < slab.width * 0.5
+          : Math.abs(dx * c - dz * s) < slab.width * 0.5 &&
+            Math.abs(dx * s + dz * c) < slab.len * 0.5
+        if (inside) floor = Math.max(floor ?? 0, slab.top)
+      }
+    }
+    if (floor === null && this.wet(x, z)) return null
+    const y = floor ?? 0.1
     const collides = this.obstacles
       .get(Math.floor(x / 16) + Math.floor(z / 16) * 1024)
       ?.some(
-        ({ x: cx, z: cz, w, d, c, s }) =>
-          Math.abs((x - cx) * c - (z - cz) * s) < w && Math.abs((x - cx) * s + (z - cz) * c) < d,
+        ({ x: cx, z: cz, w, d, c, s, floor }) =>
+          floor < y + 1.85 &&
+          Math.abs((x - cx) * c - (z - cz) * s) < w &&
+          Math.abs((x - cx) * s + (z - cz) * c) < d,
       )
-    if (collides || this.wet(x, z)) return null
-    return 0.1
+    return collides ? null : y
+  }
+  canStep(x: number, z: number, from: number) {
+    const y = this.height(x, z)
+    return y !== null && Math.abs(y - from) < 0.89
   }
 }

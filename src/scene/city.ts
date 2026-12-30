@@ -83,22 +83,47 @@ function ways(p: Pen) {
         const b = p.base
         p.ground.bridges.push({ x, z, width: w, len: length, angle: b.a, high: () => 0.49 })
       }
-      p.box(0, y, 0, w, path ? 0.2 : 0.032, length, pal.road, 0, 'dust')
+      // Leave open water below the six Su Causeway bridges.
+      const parts: [number, number][] = []
+      let edge = -length / 2
+      if (path) {
+        const gaps = p.ground.bridges
+          .filter(
+            (r) =>
+              r.len < length &&
+              Math.abs((r.x - x) * Math.cos(angle) - (r.z - z) * Math.sin(angle)) < w * 0.5,
+          )
+          .map((r) => ({
+            mid: (r.x - x) * Math.sin(angle) + (r.z - z) * Math.cos(angle),
+            span: r.len * 0.44,
+          }))
+          .filter(({ mid }) => Math.abs(mid) < length * 0.5)
+          .sort((a, b) => a.mid - b.mid)
+        for (const { mid, span } of gaps) {
+          if (mid - span > edge) parts.push([edge, mid - span])
+          edge = Math.max(edge, mid + span)
+        }
+      }
+      if (edge < length / 2) parts.push([edge, length / 2])
+      for (const [a, b] of parts)
+        p.box(0, y, (a + b) / 2, w, path ? 0.2 : 0.032, b - a, pal.road, 0, 'dust')
       for (const side of sides) {
         if (avenue || path) {
-          p.box(
-            (w * 0.5 - 0.5) * side,
-            y + 0.015,
-            0,
-            path ? 1 : w * 0.1,
-            0.035,
-            length,
-            tint(pal.road, 0.86),
-            0,
-            'dust',
-          )
+          for (const [a, b] of parts)
+            p.box(
+              (w * 0.5 - 0.5) * side,
+              y + (path ? 0.102 : 0.015),
+              (a + b) / 2,
+              path ? 1 : w * 0.1,
+              0.035,
+              b - a,
+              tint(pal.road, 0.86),
+              0,
+              'dust',
+            )
           for (let j = -length * 0.5 + 7; j < length * 0.5; j += path ? 10 : 16) {
-            const u = side * (w / 2 - (path ? 1 : 1.8))
+            if (path && !parts.some(([a, b]) => j > a + 1 && j < b - 1)) continue
+            const u = side * (w / 2 - (path ? 0.6 : 1.8))
             const [X, , Z] = p.world(u, 0, j)
             if (p.city.sites.some((f) => insideLot(f, X, Z, 2)) || (!path && p.ground.wet(X, Z)))
               continue
@@ -125,6 +150,8 @@ function suburbs(p: Pen) {
     kind,
     rect: [x, z, w, d],
   } of p.ground.plan.zones) {
+    // Keep unrelated neighborhoods stable when an adjacent lot is edited.
+    p.rng = randomSource(parseInt(revision([p.city.seed, kind, x, z, w, d]), 36))
     if (kind === 'forest' || kind === 'park' || kind === 'garden') {
       const count = Math.ceil((w * d) / (kind === 'forest' ? 109 : 161))
       for (let i = 0; i < count; i++) {
@@ -225,6 +252,7 @@ export function buildCity(p: Pen) {
   }
   p.rng = randomSource(p.city.seed)
   ways(p)
+  p.rng = randomSource(p.city.seed + 1)
   walls(p)
   suburbs(p)
   p.finish()

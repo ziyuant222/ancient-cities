@@ -9,6 +9,8 @@ export function tree(
   form: 'pine' | 'willow' | 'round' | 'flower' = 'round',
   y = 0,
 ) {
+  const [X, , Z] = p.world(x, 0, z)
+  if (p.ground.inApproach(X, Z, Math.max(0, h * 0.46 - 4))) return
   const c =
     form === 'flower'
       ? p.pick(['#f5ccbc', '#e6a69c', '#edb4a7'])
@@ -18,6 +20,7 @@ export function tree(
           ? p.pick(['#849d47', '#84ad5c', '#9aae57'])
           : p.pick(p.palette.trees)
   p.stats.trees++
+  p.block(x, z, h * 0.067, h * 0.067)
   p.add('trunk', x, y + h * 0.29, z, h * 0.068, h * 0.6, h * 0.068, '#67462e')
   p.shadow(x, z, h * 1.11, h * 0.92, y + 0.138)
   if (form === 'pine') {
@@ -40,11 +43,11 @@ export function tree(
           p.add(
             'leaf',
             x + Math.sin(a) * w * 0.49,
-            H - h * 0.21,
+            H - h * 0.098,
             z + Math.cos(a) * w * 0.49,
-            w * 0.29,
-            h * 0.69,
-            w * 0.3,
+            w * 0.23,
+            h * 0.49,
+            w * 0.238,
             c,
           )
       }

@@ -141,7 +141,11 @@ export class Pen {
   block(x: number, z: number, w: number, d: number, yaw = 0) {
     const [X, , Z] = this.world(x, 0, z),
       s = this.base.s
-    this.ground.collision(X, Z, w * s, d * s, this.base.a + yaw)
+    this.ground.collision(X, Z, w * s, d * s, this.base.a + yaw, this.base.y)
+  }
+  terrace(w: number, d: number, h: number, round = false) {
+    const { x, y, z, s, a } = this.base
+    this.ground.terraces.push({ x, z, angle: a, width: w * s, len: d * s, top: y + h * s, round })
   }
   add(
     shape: Shape,

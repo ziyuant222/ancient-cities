@@ -13,6 +13,8 @@ export const kinds = {
   market: '市集',
   pavilion: '水榭',
   five: '五桥',
+  seven: '七桥',
+  courtgate: '殿式宫门',
   stone: '平桥',
   bow: '木拱桥',
   street: '街巷',
@@ -37,7 +39,7 @@ export function levelsOf(kind) {
   return { iron: 13, brick: 7, pagoda: 5, tower: 3, gate: 2, hall: 2 }[kind]
 }
 export function baysOf(kind) {
-  return { hall: 9, palace: 9, temple: 5, tower: 5, gate: 7 }[kind]
+  return { hall: 9, courtgate: 9, palace: 9, temple: 5, tower: 5, gate: 7 }[kind]
 }
 // Width/depth of the reserved lot, in scene units. These are not field measurements.
 export const lots = {
@@ -54,6 +56,8 @@ export const lots = {
   market: [94, 78],
   pavilion: [32, 32],
   five: [94, 34],
+  seven: [136, 34],
+  courtgate: [90, 30],
   stone: [35, 51],
   bow: [24, 59],
   street: [38, 70],

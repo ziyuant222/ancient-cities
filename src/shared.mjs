@@ -17,12 +17,14 @@ export function starterCity({ id, name, era, period, theme, summary, intro, site
     sites: [site],
   })
 }
-export function issueBody(proposal) {
+export function issueBody(proposal, consent = false) {
   const json = JSON.stringify(proposal).replaceAll('`', '\\u0060')
   return [
     '这是一份城阙志社区提案，需核实来源、空间关系与再发布许可。',
     '',
-    '我确认有权提交自己的描述和数据，同意按 CC BY 4.0 发布这些贡献。',
+    consent
+      ? '我确认有权提交自己的描述和数据，同意按 CC BY 4.0 发布这些贡献。'
+      : '- [ ] 我确认有权提交自己的描述和数据，同意按 CC BY 4.0 发布这些贡献。',
     '',
     '```json',
     json,

@@ -53,18 +53,16 @@ export function steps(
     for (const side of sides)
       p.line([side * width * 0.5, h + 0.17, 0], [side * width * 0.5, 0.17, depth], 0.44, c)
     const [X, , Z] = p.world(0, 0, depth / 2)
+    const Y = p.base.y,
+      S = p.base.s
     p.ground.bridges.push({
       x: X,
       z: Z,
       angle: p.base.a,
       width: width * p.base.s,
       len: depth * p.base.s,
-      high: (t) => p.base.y + h * (0.5 - t) * p.base.s,
+      high: (t) => Y + h * (0.5 - t) * S,
     })
-    const b = p.ground.bridges.at(-1)!,
-      Y = p.base.y,
-      S = p.base.s
-    b.high = (t) => Y + h * (0.5 - t) * S
   })
 }
 export function plinth(p: Pen, w: number, d: number, h: number, layers = 1, fancy = true) {
@@ -76,6 +74,7 @@ export function plinth(p: Pen, w: number, d: number, h: number, layers = 1, fanc
     p.box(0, (j + 0.5) * y, 0, a, y, b, tint(c, 0.83))
     p.box(0, (j + 1) * y - 0.13, 0, a + 0.6, 0.28, b + 0.6, c, 0, 'stone')
     p.box(0, j * y + 0.21, 0, a + 0.3, 0.39, b + 0.3, tint(c, 0.78))
+    p.terrace(a, b, (j + 1) * y)
     if (fancy)
       p.detail(1, () => {
         for (const s of sides) {
@@ -86,7 +85,6 @@ export function plinth(p: Pen, w: number, d: number, h: number, layers = 1, fanc
       })
   }
   steps(p, 0, d / 2 - (layers - 1) * 2, 0, h, 10, h * 1.27 + 2 * (layers - 1))
-  p.block(0, 0, w, d)
   p.shadow(0, 0, w * 1.4, d * 1.65)
 }
 /** Curved roof skins with four hipped ridges, projecting corners and ornamental finials. */
