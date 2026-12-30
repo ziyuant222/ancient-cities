@@ -1,0 +1,34 @@
+{
+  "name": "ancient-cities",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "城阙志 · 一起复原中国古代城市。A community atlas of Chinese cities through history.",
+  "repository": "github:ziyuant222/ancient-cities",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "scripts": {
+    "dev": "vite --port 5196 --host 127.0.0.1",
+    "check": "node scripts/check.mjs && tsc --noEmit",
+    "test": "node --test tests/*.test.mjs",
+    "build": "npm run check && npm test && vite build",
+    "preview": "vite preview --port 4196 --host 127.0.0.1",
+    "city:new": "node scripts/new.mjs",
+    "proposal": "node scripts/proposal.mjs",
+    "test:browser": "node scripts/browser-test.mjs"
+  },
+  "dependencies": {
+    "@fontsource/ma-shan-zheng": "6.0.1",
+    "lucide": "1.97.0",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.66.1",
+    "@types/three": "0.188.0",
+    "prettier": "3.10.3",
+    "typescript": "5.9.3",
+    "vite": "7.3.8"
+  }
+}

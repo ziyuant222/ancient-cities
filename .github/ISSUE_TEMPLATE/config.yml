@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: 用三维编辑器提出修改
+    url: https://ziyuant222.github.io/ancient-cities/
+    about: 选择「参与共建」，点选位置、填写依据、预览并生成结构化提案。
+  - name: 贡献指南
+    url: https://github.com/ziyuant222/ancient-cities/blob/main/CONTRIBUTING.md
+    about: 新建城市、添加建筑、审校数据或提交代码。

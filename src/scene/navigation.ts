@@ -1,0 +1,349 @@
+import * as T from 'three'
+import type { Point, Pose, Site } from '../types'
+import { clamp, radians } from './geometry'
+import { radiusOf } from '../catalog.mjs'
+import type { Viewer } from './viewer'
+export type Mode = 'vista' | 'walk'
+export const sitePose = (s: Site): Pose => {
+  if (s.view) return [...s.view]
+  let y =
+    (
+      {
+        gate: 13,
+        iron: 25,
+        pagoda: 18,
+        brick: 26,
+        palace: 14,
+        hall: 10,
+        tower: 13,
+        circle: 12,
+      } as Record<string, number>
+    )[s.kind] ?? 5
+  y *= s.size ?? 1
+  return [
+    s.at[0],
+    s.at[1],
+    y,
+    Math.max(65, radiusOf(s) * 2.53, y * 4.6),
+    ((s.angle ?? 0) + 23) % 360,
+    18,
+  ]
+}
+export function labelHeight(site: Site) {
+  const kinds: Record<string, number> = {
+    tower: 9 * (site.levels ?? 3) + 6,
+    gate: 31,
+    hall: 35,
+    palace: 38,
+    temple: 17,
+    pagoda: 8 * (site.levels ?? 5) + 12,
+    brick: 7.3 * (site.levels ?? 7) + 10,
+    iron: 3.9 * (site.levels ?? 13) + 10,
+    circle: 37,
+    bow: 14,
+    garden: 15,
+    five: 5,
+    market: 11,
+    pavilion: 11,
+    watergate: 26,
+    street: 10,
+    stone: 5,
+  }
+  return (kinds[site.kind] ?? 7) * (site.size ?? 1)
+}
+function wrap(a: number) {
+  return ((((a + 540) % 360) + 360) % 360) - 180
+}
+type Animation = { start: number; ms: number; from: Pose; to: Pose }
+const nearestAngle = (a: number, b: number) => a + wrap(b - a)
+function fit(r: number, aspect: number) {
+  return r * clamp((1.3 / aspect) ** 0.73, 1, 2.35)
+}
+export class Navigation {
+  mode: Mode = 'vista'
+  animation?: Animation
+  held = new Set<string>()
+  touches = new Map<number, Point>()
+  joystick: Point = [0, 0]
+  private down?: { x: number; y: number; t: number }
+  private lastShadow = 0
+  private shadowPose: Pose = [0, 0, 0, 0, 0, 0]
+  private walkX = 0
+  private walkZ = 0
+  private yaw = 0
+  private pitch = 0
+  private eye = 2
+  private pace = 0
+  private before?: Pose
+  drift = 0
+  onPick = (_id: string) => {}
+  onInput = () => {}
+  onMode = () => {}
+  constructor(public v: Viewer) {
+    const el = v.canvas
+    el.addEventListener('contextmenu', (e) => e.preventDefault())
+    el.addEventListener('pointerdown', (e) => {
+      if (e.button > 2) return
+      this.touches.set(e.pointerId, [e.clientX, e.clientY])
+      el.setPointerCapture(e.pointerId)
+      this.down =
+        this.touches.size === 1 ? { x: e.clientX, y: e.clientY, t: performance.now() } : undefined
+    })
+    el.addEventListener('pointermove', (e) => {
+      const prev = this.touches.get(e.pointerId)
+      if (!prev) return
+      const dx = e.clientX - prev[0],
+        dy = e.clientY - prev[1]
+      if (this.down && Math.hypot(e.clientX - this.down.x, e.clientY - this.down.y) < 4) return
+      this.down = undefined
+      this.interrupt()
+      if (this.touches.size > 1) {
+        const other = Array.from(this.touches.entries()).find(([k]) => k !== e.pointerId)![1]
+        const old = Math.hypot(other[0] - prev[0], other[1] - prev[1]),
+          len = Math.hypot(other[0] - e.clientX, other[1] - e.clientY)
+        if (this.mode === 'vista') {
+          this.zoom(clamp(old / Math.max(len, 1), 0.65, 1.6))
+          this.pan(dx * 0.5, dy * 0.5)
+        }
+      } else if (this.mode === 'walk') {
+        this.yaw -= dx * 0.00385
+        this.pitch = clamp(this.pitch - dy * 0.0036, -1.26, 1.43)
+      } else if (e.buttons === 2 || e.buttons === 4 || e.shiftKey) this.pan(dx, dy)
+      else {
+        const p = this.v.pose
+        p[4] = wrap(p[4] - dx * 0.26)
+        p[5] = clamp(p[5] + dy * 0.21, 3, 88)
+        this.v.setPose(p)
+      }
+      this.touches.set(e.pointerId, [e.clientX, e.clientY])
+    })
+    const up = (e: PointerEvent) => {
+      this.touches.delete(e.pointerId)
+      if (
+        e.type === 'pointerup' &&
+        e.button === 0 &&
+        this.down &&
+        performance.now() - this.down.t < 660
+      ) {
+        const id = this.pick(e.clientX, e.clientY)
+        if (id) this.onPick(id)
+      }
+      this.down = undefined
+    }
+    el.addEventListener('pointercancel', up)
+    el.addEventListener('pointerup', up)
+    el.addEventListener('lostpointercapture', up)
+    el.addEventListener(
+      'wheel',
+      (e) => {
+        e.preventDefault()
+        if (this.mode === 'vista') {
+          this.interrupt()
+          this.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 0.03 : 0.0012), -0.48, 0.48)))
+        }
+      },
+      { passive: false },
+    )
+    window.addEventListener('keydown', (e) => {
+      if (
+        e.metaKey ||
+        e.altKey ||
+        e.ctrlKey ||
+        document.querySelector('dialog[open]') ||
+        (e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable]')
+      )
+        return
+      if (
+        [
+          'KeyA',
+          'KeyS',
+          'KeyW',
+          'KeyD',
+          'ArrowUp',
+          'ArrowDown',
+          'ArrowLeft',
+          'ArrowRight',
+          'ShiftLeft',
+          'ShiftRight',
+        ].includes(e.code)
+      ) {
+        e.preventDefault()
+        this.interrupt()
+        this.held.add(e.code)
+      }
+    })
+    window.addEventListener('keyup', (e) => this.held.delete(e.code))
+    window.addEventListener('blur', () => this.clearKeys())
+  }
+  clearKeys() {
+    this.held.clear()
+    this.touches.clear()
+    this.joystick = [0, 0]
+  }
+  interrupt() {
+    this.animation = undefined
+    this.onInput()
+  }
+  pick(x: number, y: number) {
+    const rect = this.v.canvas.getBoundingClientRect()
+    const ray = new T.Raycaster()
+    ray.setFromCamera(
+      new T.Vector2(((x - rect.left) / rect.width) * 2 - 1, 1 - ((y - rect.top) / rect.height) * 2),
+      this.v.camera,
+    )
+    const hit = ray.intersectObjects(
+      [...this.v.pen.siteOf.keys()].filter((o) => o.visible),
+      false,
+    )
+    for (const o of hit) {
+      if (o.instanceId === undefined) continue
+      const id = this.v.pen.siteOf.get(o.object)?.get(o.instanceId)
+      if (id) return id
+      if (o.distance > 4) break
+    }
+    return ''
+  }
+  zoom(factor: number) {
+    if (this.mode === 'walk') return
+    const p = this.v.pose
+    p[3] = clamp(p[3] * factor, 9, 1680)
+    this.v.setPose(p)
+  }
+  pan(dx: number, dy: number) {
+    const p = this.v.pose,
+      k = (p[3] * 0.86) / this.v.canvas.clientHeight,
+      a = p[4] * radians
+    p[0] = clamp(p[0] - k * (Math.cos(a) * dx + Math.sin(a) * dy), -485, 485)
+    p[1] = clamp(p[1] + k * (Math.sin(a) * dx - Math.cos(a) * dy), -485, 485)
+    this.v.setPose(p)
+  }
+  fly(pose: Pose, ms = 1250, autoFit = true) {
+    this.leaveWalk(false)
+    this.clearKeys()
+    const from: Pose = [...this.v.pose],
+      to: Pose = [...pose]
+    if (autoFit) to[3] = fit(to[3], this.v.camera.aspect)
+    to[4] = nearestAngle(from[4], to[4])
+    if (ms === 0 || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      this.animation = undefined
+      this.v.setPose(to)
+      this.v.shadows()
+    } else this.animation = { start: performance.now(), ms, from, to }
+  }
+  planView() {
+    this.fly(
+      [0, 0, 1, Math.min(1540, 1055 / Math.min(1, this.v.camera.aspect)), 0, 86],
+      1200,
+      false,
+    )
+  }
+  enterWalk(s?: Site) {
+    const city = this.v.pen.city
+    if (this.mode === 'vista') this.before = [...this.v.pose]
+    let [x, z, yaw] = city.walk
+    if (s) {
+      yaw = sitePose(s)[4]
+      const f =
+        s.kind === 'palace'
+          ? 68
+          : s.kind === 'hall'
+            ? 49
+            : s.kind === 'bow' || s.kind === 'stone'
+              ? 34
+              : radiusOf(s) + 12
+      x = s.at[0] + Math.sin(yaw * radians) * f
+      z = s.at[1] + Math.cos(yaw * radians) * f
+    }
+    const [X, Z] = this.findClear(x, z)
+    this.animation = undefined
+    this.mode = 'walk'
+    this.walkX = X
+    this.walkZ = Z
+    this.yaw = s ? Math.atan2(X - s.at[0], Z - s.at[1]) : yaw * radians
+    this.pitch = s?.kind === 'bow' ? 0.13 : 0.095
+    this.eye = (this.v.pen.ground.height(X, Z) ?? 0) + 1.96
+    this.clearKeys()
+    this.walk(0)
+    this.v.shadows()
+    this.onMode()
+  }
+  private findClear(x: number, z: number): Point {
+    const g = this.v.pen.ground
+    for (let d = 0; d < 550; d += 1.6) {
+      const n = Math.ceil(d * 2) + 1
+      for (let i = 0; i < n; i++) {
+        const X = x + Math.sin((i * 6.283) / n) * d,
+          Z = z + Math.cos((i * 6.283) / n) * d
+        if (g.height(X, Z) !== null) return [X, Z]
+      }
+    }
+    return [0, 0]
+  }
+  leaveWalk(restore = true) {
+    if (this.mode !== 'walk') return
+    this.clearKeys()
+    this.mode = 'vista'
+    this.onMode()
+    const [x, z] = [this.walkX, this.walkZ]
+    this.v.setPose([x, z, 1.9, 10, this.yaw / radians, 8])
+    if (restore) this.fly(this.before ?? this.v.pen.city.home, 850, false)
+  }
+  private axis(...keys: string[]) {
+    return keys.some((k) => this.held.has(k)) ? 1 : 0
+  }
+  private walk(dt: number) {
+    const x = this.joystick[0] + this.axis('KeyD') - this.axis('KeyA'),
+      z = this.joystick[1] + this.axis('KeyW', 'ArrowUp') - this.axis('KeyS', 'ArrowDown')
+    this.yaw += dt * 1.8 * (this.axis('ArrowLeft') - this.axis('ArrowRight'))
+    const speed =
+      (dt * (this.axis('ShiftLeft', 'ShiftRight') ? 14 : 6.2)) / Math.max(1, Math.hypot(x, z))
+    const dx = (x * Math.cos(this.yaw) - z * Math.sin(this.yaw)) * speed,
+      dz = (-x * Math.sin(this.yaw) - z * Math.cos(this.yaw)) * speed
+    const g = this.v.pen.ground
+    if (g.height(this.walkX + dx, this.walkZ) !== null) this.walkX += dx
+    if (g.height(this.walkX, this.walkZ + dz) !== null) this.walkZ += dz
+    this.eye += ((g.height(this.walkX, this.walkZ) ?? 0) + 1.96 - this.eye) * Math.min(1, dt * 14)
+    if (x || z) this.pace += dt * 10
+    this.v.camera.position.set(this.walkX, this.eye + Math.sin(this.pace) * 0.034, this.walkZ)
+    this.v.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
+    this.v.camera.updateMatrixWorld()
+    this.v.pose = [this.walkX, this.walkZ, 2, 46, this.yaw / radians, 0]
+    this.v.fog.density = 0.00268
+    this.v.pen.showNearby(this.v.camera)
+  }
+  update(now: number, dt: number) {
+    const a = this.animation
+    if (this.mode === 'walk') this.walk(dt)
+    else if (a) {
+      const t = clamp((now - a.start) / a.ms, 0, 1),
+        e = t * t * (3 - 2 * t)
+      const pose = a.to.map((v, i) => a.from[i] * (1 - e) + v * e) as Pose
+      const distance = Math.hypot(a.to[0] - a.from[0], a.to[1] - a.from[1])
+      if (distance > 100) pose[2] += Math.sin(Math.PI * e) * Math.min(121, distance * 0.34)
+      this.v.setPose(pose)
+      if (t >= 1) {
+        this.animation = undefined
+        this.v.shadows()
+      }
+    } else if (this.held.size) {
+      this.pan(
+        (this.axis('ArrowLeft', 'KeyA') - this.axis('ArrowRight', 'KeyD')) * dt * 482,
+        (this.axis('ArrowUp', 'KeyW') - this.axis('ArrowDown', 'KeyS')) * dt * 482,
+      )
+    } else if (this.drift !== 0) {
+      const pose = this.v.pose
+      pose[4] += this.drift * dt
+      this.v.setPose(pose)
+    }
+    const [x, z, , r] = this.v.pose
+    if (
+      now - this.lastShadow > 150 &&
+      (Math.hypot(x - this.shadowPose[0], z - this.shadowPose[1]) > Math.max(8, r * 0.21) ||
+        Math.abs(this.shadowPose[3] - r) > r * 0.25)
+    ) {
+      this.shadowPose = [...this.v.pose]
+      this.lastShadow = now
+      this.v.shadows()
+    }
+  }
+}

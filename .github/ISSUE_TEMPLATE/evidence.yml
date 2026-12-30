@@ -1,0 +1,32 @@
+name: 考据线索或修正
+description: 提供一项可复核的判断，暂时不需要绘制或建模。
+title: "[考据] "
+body:
+  - type: input
+    id: where
+    attributes:
+      label: 朝代、城市与地点
+      placeholder: 例如北宋汴京的州桥，或粘贴地标链接
+    validations:
+      required: true
+  - type: textarea
+    id: claim
+    attributes:
+      label: 想补充或修正什么
+      description: 请用自己的话概述，并区分史料记载与个人推测。
+    validations:
+      required: true
+  - type: textarea
+    id: reference
+    attributes:
+      label: 可复核的出处
+      description: 资料标题、作者、年代与具体页码、图号或公开链接。请勿附上无权公开的图版。
+    validations:
+      required: true
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: 数据许可
+      options:
+        - label: 我有权提交这些原创表述和数据，愿意按 CC BY 4.0 授权。引用资料仍归原权利人。
+          required: true

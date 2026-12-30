@@ -1,0 +1,5 @@
+cities/
+public/
+dist/
+.local/
+package-lock.json

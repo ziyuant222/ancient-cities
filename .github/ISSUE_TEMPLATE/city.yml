@@ -1,0 +1,37 @@
+name: 发起新城共建
+description: 提议一座古城，召集整理者、考订者或开发者。
+title: "[共建] "
+body:
+  - type: input
+    id: city
+    attributes:
+      label: 城名、朝代与年代范围
+      placeholder: 同一城市的不同时期可分开讨论
+    validations:
+      required: true
+  - type: textarea
+    id: scope
+    attributes:
+      label: 从哪一处开始
+      description: 任选一处有资料的地标，用自己的话说明位置关系、做法和待考问题。
+    validations:
+      required: true
+  - type: textarea
+    id: materials
+    attributes:
+      label: 已知资料与待查线索
+      description: 请给出可核对的出处或链接，标明图版与资料的版权状况。
+    validations:
+      required: true
+  - type: textarea
+    id: help
+    attributes:
+      label: 希望一起完成什么
+      placeholder: 例如我可以整理地方志，还需要人协助定位城门
+  - type: checkboxes
+    id: rights
+    attributes:
+      label: 数据许可
+      options:
+        - label: 我有权提交这些原创表述和数据，愿意按 CC BY 4.0 授权。引用资料仍归原权利人。
+          required: true
