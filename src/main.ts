@@ -57,7 +57,10 @@ function urlFor(c: City, s?: Site) {
     u.searchParams.set('shot', tour.shot.id)
   } else if (nav?.overview) u.searchParams.set('mode', 'overview')
   else if (s) u.searchParams.set('site', s.id)
-  else if (nav?.mode === 'horse' || nav?.mode === 'walk') u.searchParams.set('mode', nav.mode)
+  else if (nav?.mounted && nav.departure) {
+    u.searchParams.set('site', nav.departure.id)
+    u.searchParams.set('mode', nav.mode)
+  } else if (nav?.mode === 'horse' || nav?.mode === 'walk') u.searchParams.set('mode', nav.mode)
   if (dark) u.searchParams.set('light', 'night')
   return u
 }
@@ -150,6 +153,10 @@ function openPanel(s?: Site) {
   if (s) nav.fly(sitePose(s), 940)
   showTitle()
 }
+function lightControl(on: boolean) {
+  stage.classList.toggle('dark', on)
+  tool('night', on ? 'sun' : 'moon', on ? '日景' : '掌灯')
+}
 function stopTour() {
   if (!tour) return
   const cinema = !!tour.shot
@@ -160,6 +167,7 @@ function stopTour() {
     lens(v, 45, 0.45)
     nav.fly(current ? sitePose(current) : city.home, 0)
     v.lighting(dark ? 1 : 0, 2)
+    lightControl(dark)
     showTitle()
   }
   dock()
@@ -209,6 +217,7 @@ function filmVisit(i = 0) {
     start,
   }
   v.lighting(shot.night, 2)
+  lightControl(!!shot.night)
   compose(v, shot, reduce.matches ? 0.5 : 0, true)
   dock()
   showTitle()
@@ -303,6 +312,9 @@ function dock() {
 }
 function ride(mode: 'horse' | 'bird', home = false) {
   const arrived = !!current && !nav.mounted
+  // Hand off the light of this shot along with the location. Ordinary
+  // cancellation still restores the lighting chosen before the tour.
+  if (!home && tour?.shot) dark = !!tour.shot.night
   closePanel()
   stopTour()
   if (!detailed) {
@@ -521,8 +533,7 @@ function action(key: string) {
       }
       dark = !dark
       showTitle()
-      stage.classList.toggle('dark', dark)
-      tool('night', dark ? 'sun' : 'moon', dark ? '日景' : '掌灯')
+      lightControl(dark)
       break
     case 'full':
       if (document.fullscreenElement)
@@ -555,6 +566,7 @@ function action(key: string) {
       else editor.open(city, current, key === 'edit' ? 'edit' : key === 'add' ? 'add' : undefined)
       break
     case 'walk':
+      if (tour?.shot) dark = !!tour.shot.night
       closePanel()
       stopTour()
       if (nav.mode === 'walk') nav.leaveWalk()
@@ -817,8 +829,7 @@ try {
   }
   if (dark) {
     v.lighting(1, 1)
-    stage.classList.add('dark')
-    tool('night', 'sun', '日景')
+    lightControl(true)
   }
   if (query.get('mode') === 'cinema')
     filmVisit(

@@ -69,7 +69,7 @@
 
 [万晋的研究](https://www.sinoss.net/uploadfile/2013/0320/20130320110316595.pdf#page=12)将安福门放在皇城西墙的北段，讨论了门外大街作为广场的用法。先天二年（713）上元节的记载给了我们灯轮、观灯和踏歌几个线索。关于哪一夜、哪一扇门，笔记和研究有辨析，画面采用安福门一说。
 
-[梁志贤对唐代上元节名物的梳理](https://clajc.ouc.edu.cn/ctwhyjzx/2020/1013/c16720a301921/page.htm)引述张鷟对二十丈灯轮的描写，也列举敦煌灯楼和灯树图像。参照[国家博物馆的唐尺资料](https://www.chnmuseum.cn/zp/zpml/201812/t20181218_25629.shtml)，按每尺约三十厘米换算，得到六十米的量级。高度和灯数有夸饰的可能。这里把灯轮设计成九层带锦帛的木架，分别表现油盏、莲灯和近人的多枝灯。文献中的“五万盏”没有按字面建模。白天还能看到架子，入夜后灯花点亮，人群聚集。骑马者可以穿过安福门。
+[梁志贤对唐代上元节名物的梳理](https://clajc.ouc.edu.cn/ctwhyjzx/2020/1013/c16720a301921/page.htm)引述张鷟对二十丈灯轮的描写，也列举敦煌灯楼和灯树图像。参照[国家博物馆的唐尺资料](https://www.chnmuseum.cn/zp/zpml/201812/t20181218_25629.shtml)，按每尺约三十厘米换算，得到六十米的量级。高度和灯数有夸饰的可能。这里把灯轮设计成九层带锦帛的木架，分别表现油盏、莲灯和近人的多枝灯。文献中的“五万盏”没有按字面建模。白天还能看到架子，入夜后灯花点亮，人群聚集。[骑马进入灯会](https://ziyuant222.github.io/ancient-cities/?city=changan&site=anfu&mode=horse&light=night)后可以穿过安福门。切换坐骑会保留昼夜与出发地，分享链接将从该地标的推荐机位出发，途中位置不写入链接。
 
 [![灯下的舞队](images/changan-dance.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dance)
 

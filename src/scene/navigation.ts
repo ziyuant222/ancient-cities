@@ -67,6 +67,9 @@ function fit(r: number, aspect: number) {
 export class Navigation {
   mode: Mode = 'vista'
   overview = false
+  // The URL describes where this tour began. Changing mounts keeps that
+  // place, but choosing a new entry or returning home resets it.
+  departure?: Site
   travel: Travel
   get mounted() {
     return this.mode === 'horse' || this.mode === 'bird'
@@ -295,6 +298,7 @@ export class Navigation {
       start = [...land, place.yaw / radians]
       if (site && !switched) look = clamp(place.pitch * 0.75 - 0.038, -0.135, 0.241)
     }
+    this.departure = switched ? this.departure : site
     this.mode = mode
     this.travel.begin(mode, entry, start, instant, look)
     this.travel.flyingHome = mode === 'bird' && !!entry && !site
