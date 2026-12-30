@@ -20,6 +20,7 @@ import {
 import { atlas } from './ui/map'
 import { openAtlas, showPanel, about, help } from './ui/articles'
 import { Editor } from './ui/editor'
+import { mapFocus } from './ui/layout'
 
 const canvas = $<HTMLCanvasElement>('#world'),
   stage = $('#stage')
@@ -219,9 +220,19 @@ function preview(c: City, proposal: Proposal) {
   stage.classList.add('draft')
   const el = $('#proposal-bar')
   el.hidden = false
-  el.innerHTML = `<strong>提案预览 · 未发布</strong><button data-action="resume">继续修改</button><button class="primary" data-action="send">提交方式</button><button data-action="discard" aria-label="退出提案预览" title="退出提案预览">${icon('x')}</button>`
+  el.innerHTML = `<strong>提案预览 · 未发布</strong><button data-action="resume">继续修改</button>${proposal.action === 'new' ? ' <button data-action="extendMap">画城图</button> <button data-action="extendSite">加地标</button>' : ''}<button class="primary" data-action="send">提交方式</button><button data-action="discard" aria-label="退出提案预览" title="退出提案预览">${icon('x')}</button>`
   showCity(c)
-  const s = c.sites.find((s) => s.id === proposal.site?.id) ?? c.sites[0]
+  if (proposal.action === 'layout') {
+    const added = proposal.edits?.at(-1)?.value
+    if (!added) {
+      nav.planView()
+      return
+    }
+    const { x, z, span } = mapFocus(added)
+    nav.fly([x, z, 3, Math.min(1390, Math.max(119, span * 1.59)), 18, 55], 770)
+    return
+  }
+  const s = c.sites.find((s) => s.id === proposal.site?.id) ?? c.sites.at(-1)!
   current = s
   nav.fly(sitePose(s), 700)
 }

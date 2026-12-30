@@ -1,4 +1,4 @@
-import { basis, kinds, themes, kindsOfZones, kindsOfWays, coords } from './catalog.mjs'
+import { basis, kinds, themes, kindsOfZones, kindsOfWays, coords, starterPlan } from './catalog.mjs'
 export const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 export function validId(id) {
   return (
@@ -89,18 +89,20 @@ export function validateSite(s) {
     check(Number.isInteger(s.bays), '开间须为整数')
   }
   list(s.evidence, '证据', 1, 10)
-  for (const e of s.evidence) {
-    record(e, 'basis claim title url', '证据')
-    check(basis.includes(e.basis), '依据类型错误')
-    string(e.title, '来源标题', 160)
-    string(e.claim, '史料所支持的判断', 360)
-    check(safeUrl(e.url), '请提供来源网页的完整 HTTPS 地址')
-  }
+  s.evidence.forEach(validateClaim)
   return s
+}
+function validateClaim(e) {
+  record(e, 'basis claim title url', '证据')
+  check(basis.includes(e.basis), '依据类型错误')
+  string(e.title, '来源标题', 160)
+  string(e.claim, '史料所支持的判断', 360)
+  check(safeUrl(e.url), '请提供来源网页的完整 HTTPS 地址')
 }
 export function validateCity(c) {
   record(c, 'id name era period theme summary intro seed home walk sites plan', '城市')
   identifier(c.id, '城市 ID')
+  check(!['index', 'evidence', 'manifest'].includes(c.id), '该城市 ID 由发布目录保留')
   string(c.name, '城名', 18)
   string(c.era, '朝代', 14)
   string(c.period, '年代范围', 68)
@@ -121,8 +123,12 @@ export function validateCity(c) {
     ids.add(s.id)
   }
   if (c.plan !== undefined) {
+    record(c.plan, 'ways zones lakes routes evidence', '布局')
     const { ways, zones, lakes } = c.plan
-    record(c.plan, 'ways zones lakes routes', '布局')
+    if (c.plan.evidence !== undefined) {
+      list(c.plan.evidence, '城图依据', 0, 200)
+      c.plan.evidence.forEach(validateClaim)
+    }
     if (c.plan.routes !== undefined) {
       list(c.plan.routes, '场景路线', 0, 64)
       let total = 0
@@ -197,8 +203,32 @@ export function revision(obj) {
   for (const ch of JSON.stringify(obj)) h = Math.imul(h ^ ch.codePointAt(0), 16777619)
   return (h >>> 0).toString(36)
 }
+// Sequential edits only touch map features. A city ID, landmark or camera cannot be replaced here.
+export function planOf(c) {
+  return c.plan ?? starterPlan(c.theme)
+}
+export function changePlan(c, edits) {
+  list(edits, '城图修改', 0, 60)
+  const plan = structuredClone(planOf(c))
+  for (const e of edits) {
+    record(e, 'layer index value', '城图操作')
+    check(['ways', 'zones', 'lakes', 'routes'].includes(e.layer), '未知图层')
+    const features = plan[e.layer] ?? (plan[e.layer] = [])
+    check(Number.isInteger(e.index) && e.index >= 0 && e.index <= features.length, '无效城图序号')
+    if (e.value === null) {
+      check(e.index < features.length, '城图要素不存在')
+      features.splice(e.index, 1)
+    } else {
+      check(typeof e.value === 'object', '城图修改需要有效的要素')
+      features[e.index] = e.value
+    }
+  }
+  return validateCity({ ...c, plan }).plan
+}
 export function applyProposal(cities, p) {
-  record(p, 'version action cityId previous city site reason', '提案')
+  record(p, 'version action cityId previous city site reason edits source', '提案')
+  if (p.action !== 'layout')
+    check(p.edits === undefined && p.source === undefined, '只有城图提案可以提交图层修改')
   check(p.version === 1, '不支持的提案版本')
   identifier(p.cityId, '城市 ID')
   string(p.reason, '变更说明', 350)
@@ -210,6 +240,22 @@ export function applyProposal(cities, p) {
   }
   check(c, '没有找到现有城市')
   check(!p.city, '地标提案不应替换城市')
+  if (p.action === 'layout') {
+    check(!p.site, '城图提案不能改变地标')
+    const original = planOf(c)
+    check(p.previous === revision(original), '城图已更新，请用最新版本重新核对')
+    list(p.edits, '城图修改', 1, 60)
+    const plan = changePlan(c, p.edits)
+    check(revision(plan) !== revision(original), '城图还没有改动')
+    const historical = p.edits.some((e) => e.layer !== 'routes')
+    if (historical || p.source !== undefined) {
+      check(p.source, '街坊、水系和道路的修改需提供依据')
+      validateClaim(p.source)
+      if (!plan.evidence?.some((e) => revision(e) === revision(p.source)))
+        plan.evidence = [...(plan.evidence ?? []), p.source]
+    }
+    return validateCity({ ...c, plan })
+  }
   const site = validateSite(p.site),
     existing = c.sites.find((s) => s.id === site.id)
   if (p.action === 'add') check(!existing && !p.previous, '城内已有这个 ID，请改用修订')

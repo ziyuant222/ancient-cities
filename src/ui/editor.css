@@ -191,3 +191,38 @@ fieldset strong {
     margin-left: 0;
   }
 }
+.change-list {
+  background: #f5efe4;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.change-list summary {
+  cursor: pointer;
+  font-weight: 650;
+}
+.change-list ul {
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 220px;
+  overflow: auto;
+}
+.change-list li {
+  list-style: none;
+  text-align: left;
+  line-height: 1.68;
+  overflow-wrap: anywhere;
+  margin-top: 7px;
+}
+.change-list del,
+.change-list li span {
+  display: block;
+  padding: 4px 8px;
+  border-left: 2px solid #547962;
+  background: #e7f0e5;
+}
+.change-list li del {
+  color: #84482c;
+  border-color: #c78a6b;
+  background: #f8e7dc;
+}

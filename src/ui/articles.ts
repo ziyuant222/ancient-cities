@@ -24,6 +24,7 @@ export function info(c: City, s?: Site) {
   if (!s)
     return `${head(c.era + '　/　' + c.period, c.name + '城志')}<div class="body">
  <p>${esc(c.intro)}</p><div class="note">这是跨时段的复原示意。图上保留主要空间关系，城内距离、地形和街坊细节经过简化。点击地标查阅依据。</div>
+ ${(c.plan?.evidence ?? []).map((e) => `<section class="cite"><p><span>城图 · ${esc(e.basis)}</span>${esc(e.claim)}</p>${cite(e.url, e.title)}</section>`).join('')}
  <div class="row-title"><h3>地标册　${c.sites.length}</h3><button class="text-btn" data-action="atlas">查看城图 ${icon('map', 16)}</button></div>
  ${cityList(c)}
  <div class="panel-actions"><button data-action="download" class="line-btn">${icon('download')}城市数据</button><button class="primary" data-action="add">${icon('addPin')}添加地标</button></div></div>`

@@ -57,7 +57,16 @@ export type Route = {
   to: Point
   count: number
 }
-export type Plan = { ways: Way[]; zones: Zone[]; lakes: Point[][]; routes?: Route[] }
+export type Plan = {
+  ways: Way[]
+  zones: Zone[]
+  lakes: Point[][]
+  routes?: Route[]
+  evidence?: Claim[]
+}
+export type Layer = 'ways' | 'zones' | 'lakes' | 'routes'
+export type Feature = Way | Zone | Point[] | Route
+export type PlanEdit = { layer: Layer; index: number; value: Feature | null }
 export type City = {
   id: string
   name: string
@@ -74,7 +83,9 @@ export type City = {
 }
 export type Proposal = {
   version: 1
-  action: 'new' | 'add' | 'edit'
+  action: 'new' | 'add' | 'edit' | 'layout'
+  edits?: PlanEdit[]
+  source?: Claim
   cityId: string
   previous?: string
   city?: City

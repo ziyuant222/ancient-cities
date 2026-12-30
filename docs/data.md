@@ -10,7 +10,7 @@
 
 | 字段 | 内容 |
 | --- | --- |
-| `id` | 以小写英文字母开头的稳定短名，允许小写字母、数字、单个连接号，最长 42 字符。推荐使用朝代和地名区分时期。 |
+| `id` | 以小写英文字母开头的稳定短名，允许小写字母、数字、单个连接号，最长 42 字符。推荐使用朝代和地名区分时期。`index`、`evidence` 和 `manifest` 为发布目录保留。 |
 | `name`、`era`、`period` | 城市名、朝代简称、年代或取景范围。涉及多个年代时显式写出。 |
 | `summary`、`intro` | 首页短句和城志说明，分别不超过 64、600 字。 |
 | `theme` | `tang` 里坊城郭、`song` 汴水市街、`lake` 江南湖山、`capital` 宫城中轴。参数控制色调及默认布局，不提供史实依据。 |
@@ -55,7 +55,7 @@ street    街巷           watergate 水门          causeway   堤桥
 
 ## 提案与只读数据
 
-网页提案版本 `version: 1` 使用 `action`、`cityId` 和 `reason`。`new` 携带完整的 `city`，`add` 和 `edit` 携带完整的 `site`，`edit` 还需原记录的 `previous` 版本提示。`previous` 用于发现并发修订，不用于身份认证。详见[维护者流程](../CONTRIBUTING.md)。
+网页提案版本 `version: 1` 使用 `action`、`cityId` 和 `reason`。`new` 携带完整的 `city`，`add` 和 `edit` 携带完整的 `site`，`edit` 还需原记录的 `previous` 版本提示。`layout` 只修改地图，`previous` 对应 `planOf(city)` 的版本，`edits` 中每项包含 `layer`、`index` 和 `value`。图层只能是 `ways`、`zones`、`lakes`、`routes`。操作按顺序发生，索引从 0 起，等于当前长度表示追加，`value` 为 `null` 表示移除。其余索引用完整的新要素替换。修改历史布局需另附 `source`，格式与地标中单条依据相同，审核通过的来源保留在 `plan.evidence` 中。仅调整活动路线可省略出处。`previous` 用于发现并发修订，不用于身份认证。详见[维护者流程](../CONTRIBUTING.md)。
 
 站点提供[数据目录](https://ziyuant222.github.io/ancient-cities/data/index.json)。相对路径 `path` 是对应的城市文件。可以在静态站点之外独立读取。
 

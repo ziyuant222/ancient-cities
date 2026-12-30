@@ -17,6 +17,7 @@ import {
   status,
 } from './base'
 import { atlas } from './map'
+import { editLayout, featureName } from './layout'
 import './editor.css'
 
 export type EditAction = 'new' | 'add' | 'edit'
@@ -25,7 +26,7 @@ export type EditorContext = {
   preview: (c: City, p: Proposal) => void
   discard: () => void
 }
-const labels = { new: '新建城市', add: '添加地标', edit: '修订地标' }
+const labels = { new: '新建城市', add: '添加地标', edit: '修订地标', layout: '编辑城图' }
 const draftKey = 'ancient-cities.proposal.v1'
 const input = (
   label: string,
@@ -92,9 +93,11 @@ export class Editor {
   private current?: Proposal
   private mode: EditAction = 'add'
   private selected?: Site
+  private extend?: Proposal
   constructor(public ctx: EditorContext) {}
   open(c: City, s?: Site, mode?: EditAction) {
     this.c = c
+    this.extend = undefined
     this.site = s ?? c.sites[0]
     if (mode) {
       this.form(mode)
@@ -105,6 +108,7 @@ export class Editor {
    <p>可以从一条考订开始。先在这里查看效果，再决定是否提交给社区。</p>
    <button data-action="changeSite">${icon('edit', 23)}<div><strong>完善已有地标</strong><span>补充史料，修正位置或建筑形制</span></div>${icon('next')}</button>
    <button data-action="addSite">${icon('addPin', 23)}<div><strong>给${esc(c.name)}添加地标</strong><span>标出门、桥、塔或一处遗迹</span></div>${icon('next')}</button>
+   <button data-action="editLayout">${icon('layers', 23)}<div><strong>编辑${esc(c.name)}城图</strong><span>绘制街坊、水系和城墙，调整行人和舟船路线</span></div>${icon('next')}</button>
    <button data-action="newCity">${icon('map', 23)}<div><strong>共建一座新城</strong><span>选择风貌，从首个有依据的地标开始</span></div>${icon('next')}</button>
    <div class="row-title"><button class="text-btn" data-action="loadFile">${icon('open')}导入提案</button>
     ${getStored() ? `<button class="text-btn" data-action="loadLast">${icon('undo')}最近的提案</button>` : ''}
@@ -296,10 +300,17 @@ export class Editor {
     return p
   }
   private preview(p: Proposal) {
+    if (this.extend?.city && (p.action === 'layout' || p.action === 'add')) {
+      const city = applyProposal([this.extend.city], p)
+      const combined = { ...this.extend, city }
+      this.extend = undefined
+      this.preview(combined)
+      return
+    }
     const updated = applyProposal(this.ctx.cities, p)
     if (p.action !== 'new') {
       this.c = this.ctx.cities.find((c) => c.id === p.cityId)!
-      this.site = this.c.sites.find((s) => s.id === p.site!.id)
+      this.site = this.c.sites.find((s) => s.id === p.site?.id)
     }
     this.current = p
     try {
@@ -308,18 +319,74 @@ export class Editor {
     this.ctx.preview(updated, p)
   }
   resume() {
-    if (this.current) this.form(this.current.action, this.current)
+    this.extend = undefined
+    if (!this.current) return
+    if (this.current.action === 'layout') editLayout(this.c, this.current, (p) => this.preview(p))
+    else this.form(this.current.action, this.current)
+  }
+  private changes(p: Proposal) {
+    let html = ''
+    if (p.action === 'layout') {
+      html = p
+        .edits!.map(
+          (e) =>
+            `<li>${esc(e.value ? featureName(e.value) : '删除')} · ${e.layer} 第 ${e.index + 1} 项</li>`,
+        )
+        .join('')
+      if (p.source)
+        html += `<li>${esc(p.source.claim)} · ${cite(p.source.url, p.source.title)}</li>`
+    } else if (p.city) {
+      const c = p.city
+      html = `<li>${esc(c.period)}　·　${esc(c.intro)}</li><li>${c.sites.length} 处地标　${esc(c.sites.map((s) => s.name).join('、'))}</li>
+      <li>${c.plan ? c.plan.ways.length + ' 条线、' + c.plan.zones.length + ' 个分区、' + c.plan.lakes.length + ' 处湖泊' : '默认示意布局'}</li>`
+    } else if (p.site) {
+      const s = p.site
+      const old = p.action === 'edit' ? this.c.sites.find((o) => o.id === s.id) : undefined
+      const labels = {
+        name: '名称',
+        at: '坐标',
+        kind: '类型',
+        text: '地标介绍',
+        uncertain: '推演与存疑',
+        evidence: '资料出处',
+        angle: '朝向',
+        size: '缩放',
+        levels: '层数',
+        bays: '开间',
+        view: '取景位置',
+        approach: '步行起点',
+      }
+      for (const [label, title] of Object.entries(labels)) {
+        const key = label as keyof typeof labels
+        const format = (v: Site) =>
+          key === 'kind'
+            ? kinds[v.kind]
+            : key === 'evidence'
+              ? v.evidence.map((e) => e.title + ' · ' + e.claim + ' ' + e.url).join(' / ')
+              : String(v[key] ?? '默认')
+        const next = format(s),
+          prev = old && format(old)
+        if (prev !== next && (s[key] != null || old?.[key] != null))
+          html += `<li><strong>${title}</strong>${old ? '<del>' + esc(prev) + '</del>' : ''}<span>${esc(next)}</span></li>`
+      }
+    }
+    return `<details class="change-list" open><summary>核对改动</summary><ul>${html}</ul></details>`
   }
   send() {
     const p = this.current!
     const title =
-      '[' + labels[p.action] + '] ' + (p.city?.name ?? this.c.name + ' · ' + p.site!.name)
+      '[' +
+      labels[p.action] +
+      '] ' +
+      (p.city?.name ?? this.c.name + (p.site ? ' · ' + p.site.name : ''))
     const body = issueBody(p, true)
+    this.extend = undefined
     const link = repo + '/issues/new?title=' + encodeURIComponent(title)
     const full = link + '&body=' + encodeURIComponent(body)
     const long = full.length > 7350
     openModal(`${head('社区审核　/　' + labels[p.action], '提交提案')}<div class="body">
   <h3>${esc(title)}</h3><p>${esc(p.reason)}</p>
+  ${this.changes(p)}
   <p class="note">当前提案只保存在本机。打开 GitHub 后，请核对内容并亲自点击创建 Issue。维护者审核合并后才会更新公开城图。</p>
   ${long ? '<p>内容较长，请先复制提案，再粘贴到 GitHub 的正文框。</p>' : ''}
   <div class="panel-actions"><button class="line-btn" data-action="export">${icon('download')}下载 JSON</button><button class="line-btn" data-action="copyProposal">${icon('copy')}复制提案</button></div>
@@ -338,6 +405,18 @@ export class Editor {
   }
   action(action: string) {
     switch (action) {
+      case 'editLayout':
+        editLayout(this.c, undefined, (p) => this.preview(p))
+        break
+      case 'extendMap':
+      case 'extendSite':
+        if (!this.current?.city) break
+        this.extend = this.current
+        this.c = this.current.city
+        this.site = this.c.sites[0]
+        if (action === 'extendMap') editLayout(this.c, undefined, (p) => this.preview(p))
+        else this.form('add')
+        break
       case 'changeSite':
         this.form('edit')
         break

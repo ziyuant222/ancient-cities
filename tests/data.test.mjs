@@ -95,3 +95,52 @@ test('JSON in Issue remains one code block with arbitrary backticks', () => {
   const tricky = { ...p, reason: 'test ``` example' }
   assert.deepEqual(parseProposal(issueBody(tricky)), tricky)
 })
+
+test('layout proposals are local, source-backed, validated and revision checked', () => {
+  const land = {
+    version: 1,
+    cityId: c.id,
+    action: 'layout',
+    previous: revision(c.plan),
+    source: s.evidence[0],
+    reason: '示例',
+    edits: [
+      {
+        layer: 'zones',
+        index: c.plan.zones.length,
+        value: { kind: 'garden', rect: [-455, 74, 18, 22] },
+      },
+    ],
+  }
+  const before = JSON.stringify(c)
+  const revised = applyProposal(all, parseProposal(issueBody(land, true)))
+  assert.equal(revised.plan.zones.length, c.plan.zones.length + 1)
+  assert.deepEqual(revised.plan.evidence.at(-1), s.evidence[0])
+  assert.equal(before, JSON.stringify(c))
+  assert.throws(() => applyProposal([revised], land), /城图已更新/)
+  assert.throws(() => applyProposal(all, { ...land, source: undefined }), /提供依据/)
+  assert.throws(() =>
+    applyProposal(all, { ...land, edits: [{ layer: '__proto__', index: 0, value: null }] }),
+  )
+  assert.throws(() =>
+    applyProposal(all, {
+      ...land,
+      edits: [{ layer: 'ways', index: 0, value: { kind: 'river', width: -2, points: [] } }],
+    }),
+  )
+  assert.throws(() =>
+    applyProposal(all, { ...land, edits: [{ layer: 'lakes', index: -1, value: null }] }),
+  )
+  assert.throws(() =>
+    applyProposal(all, {
+      ...land,
+      edits: [{ layer: 'zones', index: 0, value: { kind: 'house', rect: [-2, 0, Infinity, 40] } }],
+    }),
+  )
+  const short = { ...land, source: undefined, edits: [{ layer: 'routes', index: 0, value: null }] }
+  assert.equal(applyProposal(all, short).plan.routes.length, c.plan.routes.length - 1)
+})
+test('unconfirmed copies leave an unchecked data licence box', () => {
+  assert.ok(issueBody(p).includes('- [ ]'))
+  assert.ok(!issueBody(p, true).includes('- [ ]'))
+})

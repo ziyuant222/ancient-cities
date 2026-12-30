@@ -17,7 +17,7 @@ const colors: Record<string, string> = {
   causeway: '#f8e4ae',
   wall: '#865942',
 }
-export function atlas(c: City, mode: 'full' | 'mini' | 'edit', dot?: Point) {
+export function atlas(c: City, mode: 'full' | 'mini' | 'edit' | 'layout', dot?: Point) {
   const p = c.plan ?? (starterPlan(c.theme) as Plan),
     small = mode === 'mini'
   const zones = p.zones
