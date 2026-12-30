@@ -16,7 +16,7 @@ export function openAtlas(c: City) {
  <div class="map-cols"><div>
   ${atlas(c, 'full')}<div class="legend"><span>北 ↑</span><span>城垣</span><span>水域</span><span>林地</span><span>街坊</span></div>
   <p class="fine">空间关系示意 · 距离已压缩，非实测地图</p></div>
-  <div class="map-menu"><button class="line-btn" data-action="overview">${icon('scan')} 三维全城鸟瞰</button>${cityList(c)}</div></div>`,
+  <div class="map-menu"><button class="line-btn" data-action="overview">${icon('scan')} 三维全城鸟瞰</button><button class="line-btn" data-action="evidence">${icon('book')} 史料城图</button>${cityList(c)}</div></div>`,
     'wide',
   )
 }
@@ -49,6 +49,7 @@ export function help() {
   openModal(`${head('浏览指南', '如何游城')}<div class="body">
  <h3>转动与移动</h3><p>拖动旋转，滚轮或双指缩放。按住右键或 Shift 拖动平移，也可以双指平移。点击指南针朝北。</p>
  <h3>走上街道</h3><p>选择「步行」，用 WASD 或方向键控制移动，按住 Shift 加速，拖动画面环顾。手机上用左下摇杆移动。可以在地标详情选择从此步行。</p>
+ <h3>图层与推演</h3><p>右侧图层按钮可在街市演绎与地标复原之间切换。进入史料城图后可以按来源类别筛选、搜索，并在二维图上修改提案。</p>
  <h3>沿途考订</h3><p>点击场景中的地标名，或从「城图」选择地点查看依据。打开「参与共建」即可预览新增与修订提案。</p>
  <p class="fine">Esc 关闭浮层或结束漫游。画面中的昼夜、人物与街市均为艺术演绎。</p></div>`)
 }

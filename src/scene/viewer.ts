@@ -75,6 +75,11 @@ export class Viewer {
     this.setPose(city.home)
     this.shadows()
   }
+  setDetail(show: boolean) {
+    this.pen.infillGroup.visible = show
+    this.activity.group.visible = show
+    this.shadows()
+  }
   setPose(pose: Pose) {
     this.pose = [...pose]
     const [x, z, y, r, a, e] = pose,
@@ -143,7 +148,7 @@ export class Viewer {
     this.previousView.copy(this.camera.matrixWorldInverse)
     this.previousProjection.copy(this.camera.projectionMatrix)
     this.lights.seconds.value = still ? 0 : now * 0.001
-    this.activity.update(now * 0.001, this.camera, this.low, still)
+    if (this.activity.group.visible) this.activity.update(now * 0.001, this.camera, this.low, still)
     this.renderer.render(this.scene, this.camera)
   }
 }

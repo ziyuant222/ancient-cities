@@ -122,6 +122,12 @@ try {
     console.log(city.id, 'home, atlas, sources, walk, tour')
   }
   await p.locator('[data-city=changan]').click()
+  await action(p, 'layers')
+  await action(p, 'landmarks')
+  assert.equal(new URL(p.url()).searchParams.get('view'), 'landmarks')
+  await action(p, 'layers')
+  await action(p, 'scene')
+  assert.equal(new URL(p.url()).searchParams.has('view'), false)
   await action(p, 'night')
   await p.waitForTimeout(1200)
   await shot(p, 'night')
@@ -263,6 +269,57 @@ try {
   await m.locator('#panel h2').waitFor()
   assert.equal(await m.locator('#panel h2').innerText(), '祈年殿')
   console.log('touch layout, form, walk controls and shared deep link ok')
+  await m.close()
+  const reader = await browser.newPage({ viewport: { width: 1440, height: 900 } })
+  reader.on('pageerror', (e) => errors.push(e.message))
+  const refs = []
+  reader.on('request', (r) => refs.push(r.url()))
+  await reader.goto(new URL('?view=evidence&city=changan', root).href, { timeout: 60000 })
+  await reader.locator('.source-row').first().waitFor()
+  await shot(reader, 'evidence')
+  assert.ok(
+    !refs.some((path) => /three\/build|\/assets\/(geometry|graphics)-/.test(path)),
+    'The evidence route must avoid 3D dependencies',
+  )
+  await reader.locator('[data-filter=考古]').click()
+  await reader.locator('input[type=search]').fill('五桥')
+  await reader.locator('.source-row[data-go=zhuque]').click()
+  assert.equal(await reader.locator('#modal h2').innerText(), '朱雀大街五桥')
+  await action(reader, 'close')
+  await reader.locator('[data-city=beijing]').click()
+  const markers = reader.locator('.map-plate [data-go]')
+  assert.equal(await markers.count(), all.find((c) => c.id === 'beijing').sites.length)
+  await shot(reader, 'beijing-evidence')
+  for (const marker of await markers.all()) {
+    const name = await marker.getAttribute('aria-label')
+    await marker.click()
+    assert.equal(await reader.locator('#modal h2').innerText(), name)
+    await action(reader, 'close')
+  }
+  await reader.close()
+  const backup = await chromium.launch({
+    channel: process.env.BROWSER_CHANNEL || 'chrome',
+    args: ['--disable-webgl'],
+  })
+  try {
+    const fallback = await backup.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true })
+    fallback.on('pageerror', (e) => errors.push(e.message))
+    await fallback.goto(root, { timeout: 60000 })
+    await fallback.locator('.source-row').first().waitFor()
+    assert.ok(await fallback.locator('#three').isHidden())
+    await shot(fallback, 'phone-evidence')
+    await fallback.locator('.source-row[data-go=hanyuan]').click()
+    await action(fallback, 'edit')
+    await input(fallback, { text: '本地轻量模式示例', reason: '检查图文编辑' })
+    await fallback.locator('#builder [type=submit]').click()
+    await fallback.locator('#proposal-bar').waitFor()
+    const bar = await fallback.locator('#proposal-bar').boundingBox()
+    assert.ok(bar.x >= 0 && bar.x + bar.width <= 390, 'Preview bar fits mobile')
+    await action(fallback, 'discard')
+  } finally {
+    await backup.close()
+  }
+  console.log('evidence search, all Beijing markers, WebGL-disabled editing and 3D layers ok')
   assert.deepEqual(errors, [])
 } finally {
   console.log('Browser errors:', errors)

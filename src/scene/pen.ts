@@ -6,7 +6,7 @@ import { Ground } from './plan'
 import { themes, type Palette } from './palette'
 
 type Stamp = { m: T.Matrix4; c: T.Color }
-type Batch = { shape: Shape; mat: Finish; tier: number; stamps: Stamp[] }
+type Batch = { infill: boolean; shape: Shape; mat: Finish; tier: number; stamps: Stamp[] }
 type Finish = 'clay' | 'tile' | 'lantern' | 'window' | 'dust' | 'stone' | 'shadow'
 type Transform = { x: number; y: number; z: number; a: number; s: number }
 export type LOD = { mesh: T.InstancedMesh; limit: number }
@@ -79,6 +79,8 @@ function paint(type: Finish, uniforms: Uniforms) {
 }
 export class Pen {
   group = new T.Group()
+  infillGroup = new T.Group()
+  infill = false
   lod: LOD[] = []
   ground: Ground
   palette: Palette
@@ -172,8 +174,9 @@ export class Pen {
   private stamp(shape: Shape, mat: Finish, color: string, m: T.Matrix4, x: number, z: number) {
     const tier = this.tier,
       tile = tier ? Math.floor((x + 90) / 180) + ':' + Math.floor((z + 90) / 180) : 'all'
-    const key = shape + mat + tier + tile
-    if (!this.batches.has(key)) this.batches.set(key, { shape, mat, tier, stamps: [] })
+    const key = (this.infill ? 'infill:' : '') + shape + mat + tier + tile
+    if (!this.batches.has(key))
+      this.batches.set(key, { infill: this.infill, shape, mat, tier, stamps: [] })
     const stamp = { m, c: new T.Color(color) } as Stamp & { id?: string }
     if (this.site) stamp.id = this.site
     this.batches.get(key)!.stamps.push(stamp)
@@ -220,7 +223,8 @@ export class Pen {
     this.add('cube', x, y, z, w, 0.001, d, '#382512', 0, 'shadow')
   }
   finish() {
-    for (const { shape, mat, tier, stamps } of this.batches.values()) {
+    this.group.add(this.infillGroup)
+    for (const { infill, shape, mat, tier, stamps } of this.batches.values()) {
       const mesh = new T.InstancedMesh(this.shapes[shape], this.materials[mat], stamps.length)
       const ids = new Map<number, string>()
       for (let i = 0; i < stamps.length; i++) {
@@ -233,7 +237,8 @@ export class Pen {
       mesh.castShadow = mat !== 'shadow' && mat !== 'dust' && tier < 2
       mesh.receiveShadow = mat !== 'shadow'
       mesh.computeBoundingSphere()
-      this.group.add(mesh)
+      const parent = infill ? this.infillGroup : this.group
+      parent.add(mesh)
       if (tier > 0) this.lod.push({ mesh, limit: tier === 1 ? 310 : 126 })
     }
     this.batches.clear()

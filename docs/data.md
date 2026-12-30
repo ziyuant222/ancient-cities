@@ -67,4 +67,8 @@ const city = await (await fetch(link)).json()
 console.table(city.sites.map(s => ({ 地标: s.name, 依据: s.evidence.length })))
 ```
 
+每次 Pages 部署都会生成[版本清单](https://ziyuant222.github.io/ancient-cities/data/manifest.json)。`schemaVersion` 标识数据约定，`version` 对应项目版本，`revision` 是生成该站点的 Git 提交。缺少 CI 变量时本地构建的提交字段为 `null`。需要固定版本时请按 `revision` 查询该提交下的 `cities/`。
+
+[依据表 JSON](https://ziyuant222.github.io/ancient-cities/data/evidence.json)与 [CSV](https://ziyuant222.github.io/ancient-cities/data/evidence.csv) 按每条依据一行展开。重复 URL 可能支持多条不同判断。CSV 采用 UTF-8 BOM，并对可能被表格软件当作公式的字符串增加前缀。原始文本请以 JSON 为准。
+
 使用数据时请按 [CC BY 4.0](../cities/README.md) 署名，说明修改内容。

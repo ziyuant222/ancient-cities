@@ -144,3 +144,18 @@ test('unconfirmed copies leave an unchecked data licence box', () => {
   assert.ok(issueBody(p).includes('- [ ]'))
   assert.ok(!issueBody(p, true).includes('- [ ]'))
 })
+
+import { evidenceRows, evidenceCsv } from '../scripts/evidence.mjs'
+test('evidence table preserves each claim and escapes spreadsheet formulas', () => {
+  const rows = evidenceRows(all)
+  assert.equal(
+    rows.length,
+    all.flatMap((c) => [...(c.plan?.evidence ?? []), ...c.sites.flatMap((s) => s.evidence)]).length,
+  )
+  assert.ok(rows.every((r) => r.license === 'CC-BY-4.0'))
+  const csv = evidenceCsv([{ city: '=example()', title: 'one "name", with comma' }])
+  assert.ok(csv.includes("'=example()"))
+  assert.ok(csv.includes('"one ""name"", with comma"'))
+  for (const id of ['index', 'evidence', 'manifest'])
+    assert.throws(() => validateCity({ ...c, id }), /保留/)
+})

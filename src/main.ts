@@ -1,4 +1,4 @@
-import './style.css'
+import { header, proposalBar } from './ui/chrome'
 import { Viewer } from './scene/viewer'
 import { Navigation, sitePose, labelHeight } from './scene/navigation'
 import { cities } from './cities'
@@ -28,6 +28,7 @@ const query = new URLSearchParams(location.search)
 let city = cities.find((c) => c.id === query.get('city')) ?? cities[0]
 let current: Site | undefined
 let showLabels = true
+let detailed = query.get('view') !== 'landmarks'
 let draft: Proposal | undefined
 let lastPublished = city
 let tour: { index: number; swap: number; paused: boolean; remaining: number } | undefined
@@ -45,24 +46,13 @@ function urlFor(c: City, s?: Site) {
   u.hash = ''
   u.search = ''
   u.searchParams.set('city', c.id)
+  if (!detailed) u.searchParams.set('view', 'landmarks')
   if (s) u.searchParams.set('site', s.id)
   return u
 }
 function showTitle() {
   document.title = city.era + ' · ' + city.name + (current ? ' · ' + current.name : '') + '｜城阙志'
   if (!draft) history.replaceState(null, '', urlFor(city, current))
-}
-function header() {
-  const initial = cities.slice(0, 4)
-  const option = (c: City) =>
-    `<button data-city="${c.id}" aria-pressed="${c.id === city.id}"><small>${esc(c.era)}</small><strong>${esc(c.name)}</strong></button>`
-  $('#cities').innerHTML =
-    initial.map(option).join('') +
-    (cities.length > 4
-      ? `<button class="more" data-action="cities">${initial.includes(city) ? '更多' : esc(city.name)}${icon('down', 14)}</button>`
-      : '')
-  for (const b of document.querySelectorAll<HTMLButtonElement>('#cities button'))
-    b.disabled = !!draft
 }
 function pinsForCity() {
   const labels = $('#labels')
@@ -200,8 +190,9 @@ function showCity(c: City, site?: string) {
   city = c
   current = city.sites.find((f) => f.id === site)
   v.load(c)
+  v.setDetail(detailed)
   nav.fly(city.home, 0)
-  header()
+  header(cities, city, draft)
   pinsForCity()
   dock()
   $('#caption').innerHTML =
@@ -218,9 +209,7 @@ function preview(c: City, proposal: Proposal) {
   draft = proposal
   modal.close()
   stage.classList.add('draft')
-  const el = $('#proposal-bar')
-  el.hidden = false
-  el.innerHTML = `<strong>提案预览 · 未发布</strong><button data-action="resume">继续修改</button>${proposal.action === 'new' ? ' <button data-action="extendMap">画城图</button> <button data-action="extendSite">加地标</button>' : ''}<button class="primary" data-action="send">提交方式</button><button data-action="discard" aria-label="退出提案预览" title="退出提案预览">${icon('x')}</button>`
+  proposalBar(proposal)
   showCity(c)
   if (proposal.action === 'layout') {
     const added = proposal.edits?.at(-1)?.value
@@ -251,6 +240,37 @@ function action(key: string) {
     return
   }
   switch (key) {
+    case 'layers': {
+      openModal(
+        head('复原说明', '切换图层') +
+          `<div class="body choices">
+       <button data-action="scene">${icon('art', 24)}<div><strong>街市演绎 ${detailed ? ' · 当前' : ''}</strong><span>查看完整街坊、人物、船只与景物。这些细节用于表现城市生活。</span></div>${icon('next')}</button>
+       <button data-action="landmarks">${icon('place', 24)}<div><strong>地标复原 ${!detailed ? ' · 当前' : ''}</strong><span>隐藏批量生成的街坊和活动，比较地标、道路、水系和城墙的关系。各处形制仍有推演。</span></div>${icon('next')}</button>
+       ${draft ? '' : `<button data-action="evidence">${icon('book', 24)}<div><strong>史料城图</strong><span>按考古、文献、研究或遗存筛选依据，逐处查阅判断与疑问。</span></div>${icon('next')}</button>`}
+       <p class="fine">各图层均为压缩的布局示意。直接点击地标查看来源。</p></div>`,
+      )
+      break
+    }
+    case 'evidence': {
+      if (draft) {
+        status('退出本地提案后即可打开史料城图')
+        break
+      }
+      const u = urlFor(city, current)
+      u.searchParams.set('view', 'evidence')
+      location.href = u.href
+      break
+    }
+    case 'scene':
+    case 'landmarks': {
+      modal.close()
+      detailed = key === 'scene'
+      v.setDetail(detailed)
+      tool('layers', detailed ? 'layers' : 'place', detailed ? '切换图层' : '地标复原 · 切换图层')
+      showTitle()
+      status(detailed ? '街市演绎' : '地标复原 · 已隐藏批量生成的街坊和活动')
+      break
+    }
     case 'about':
       about()
       break
@@ -330,7 +350,15 @@ function action(key: string) {
       closePanel()
       stopTour()
       if (nav.mode === 'walk') nav.leaveWalk()
-      else nav.enterWalk(current)
+      else {
+        if (!detailed) {
+          detailed = true
+          v.setDetail(true)
+          tool('layers', 'layers', '切换图层')
+          showTitle()
+        }
+        nav.enterWalk(current)
+      }
       break
     case 'tour':
       visit(
@@ -474,6 +502,10 @@ try {
   nav = new Navigation(v)
   events()
   showCity(city, query.get('site') ?? undefined)
+  if (!detailed) tool('layers', 'place', '地标复原 · 切换图层')
+  if (query.get('walk') === '1') action('walk')
+  if (query.has('contribute'))
+    editor.open(city, current, query.get('contribute') === 'new' ? 'new' : undefined)
   if (import.meta.env.DEV) Object.assign(window, { v, cs: cities, nav })
   canvas.addEventListener('webglcontextlost', (ev) => {
     ev.preventDefault()
@@ -490,5 +522,5 @@ try {
 } catch (err) {
   console.error(err)
   $('#loading').innerHTML =
-    `<h2>暂时无法显示三维场景</h2><p>请在支持 WebGL 2 的浏览器中开启硬件加速。</p><p>${esc(errorText(err))}</p><a href="https://github.com/ziyuant222/ancient-cities/tree/main/cities">阅读四城数据</a>`
+    `<h2>暂时无法显示三维场景</h2><p><a href="?view=evidence">进入史料城图</a>，也可以在支持 WebGL 2 的浏览器中开启硬件加速。</p><p>${esc(errorText(err))}</p><a href="https://github.com/ziyuant222/ancient-cities/tree/main/cities">阅读四城数据</a>`
 }

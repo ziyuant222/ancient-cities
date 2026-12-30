@@ -16,6 +16,7 @@ import {
   copy,
   status,
 } from './base'
+import { taskFor } from './task'
 import { atlas } from './map'
 import { editLayout, featureName } from './layout'
 import './editor.css'
@@ -113,6 +114,9 @@ export class Editor {
    <div class="row-title"><button class="text-btn" data-action="loadFile">${icon('open')}导入提案</button>
     ${getStored() ? `<button class="text-btn" data-action="loadLast">${icon('undo')}最近的提案</button>` : ''}
     ${cite(repo + '/blob/main/CONTRIBUTING.md', '贡献指南')}</div>
+    <details class="task-copy"><summary>用 AI 辅助考订「${esc(this.site.name)}」</summary>
+    <p class="fine">复制含地标 ID、当前判断、材料和修改规范的任务，交给你使用的助手。这里不会调用模型或上传数据。提交前请逐条核实出处。</p>
+    <button class="line-btn" data-action="copyTask">${icon('copy', 16)}复制考订任务</button></details>
    <input hidden type="file" accept="application/json,.json,.md,.txt" id="upload-file">
    <p class="warning" role="alert"></p>
    <p class="fine">欢迎直接提交 ${cite(repo + '/issues/new/choose', '考据线索')}，或在 GitHub 发起 Pull Request。城市数据使用 CC BY 4.0。</p></div>`)
@@ -330,7 +334,7 @@ export class Editor {
       html = p
         .edits!.map(
           (e) =>
-            `<li>${esc(e.value ? featureName(e.value) : '删除')} · ${e.layer} 第 ${e.index + 1} 项</li>`,
+            `<li>${esc(e.value ? featureName(e.value) : '删除')} · ${{ ways: '道路水系', zones: '分区', lakes: '湖泊', routes: '活动路线' }[e.layer]} 第 ${e.index + 1} 项</li>`,
         )
         .join('')
       if (p.source)
@@ -416,6 +420,9 @@ export class Editor {
         this.site = this.c.sites[0]
         if (action === 'extendMap') editLayout(this.c, undefined, (p) => this.preview(p))
         else this.form('add')
+        break
+      case 'copyTask':
+        copy(taskFor(this.c, this.site!))
         break
       case 'changeSite':
         this.form('edit')

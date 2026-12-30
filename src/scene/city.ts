@@ -254,6 +254,8 @@ export function buildCity(p: Pen) {
   ways(p)
   p.rng = randomSource(p.city.seed + 1)
   walls(p)
+  p.infill = true
   suburbs(p)
+  p.infill = false
   p.finish()
 }
