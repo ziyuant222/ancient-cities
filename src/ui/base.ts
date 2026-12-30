@@ -1,5 +1,11 @@
 import {
   createElement,
+  Menu,
+  ArrowDown,
+  ArrowUp,
+  ChevronsUp,
+  Bird,
+  Camera,
   BookOpen,
   Feather,
   Compass,
@@ -56,6 +62,12 @@ import {
 } from 'lucide'
 export const repo = 'https://github.com/ziyuant222/ancient-cities'
 export const icons = {
+  menu: Menu,
+  rise: ArrowUp,
+  sink: ArrowDown,
+  fast: ChevronsUp,
+  bird: Bird,
+  camera: Camera,
   pen: Feather,
   book: BookOpen,
   compass: Compass,

@@ -35,9 +35,11 @@ export type Site = {
   text: string
   uncertain: string
   evidence: Claim[]
+  roof?: { material: keyof typeof import('./catalog.mjs').roofMaterials; evidence: number } // 1-based reference in evidence
   size?: number
   levels?: number
   bays?: number
+  passages?: number
   angle?: number
   view?: Pose
   approach?: [number, number, number] // relative to site: right, front, pitch in degrees

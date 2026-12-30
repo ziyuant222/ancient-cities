@@ -159,3 +159,34 @@ test('evidence table preserves each claim and escapes spreadsheet formulas', () 
   for (const id of ['index', 'evidence', 'manifest'])
     assert.throws(() => validateCity({ ...c, id }), /保留/)
 })
+
+test('every specific roof covering points to a claim at this site', () => {
+  const base = { ...s, kind: 'hall', levels: 1 }
+  for (const evidence of [0, 0.5, s.evidence.length + 1, null, '3']) {
+    assert.throws(() => validateSite({ ...base, roof: { material: 'grey', evidence } }), /依据/)
+  }
+  assert.throws(() => validateSite({ ...base, roof: { material: 'asphalt', evidence: 1 } }), /材料/)
+  assert.throws(
+    () =>
+      validateSite({
+        ...base,
+        roof: { material: 'grey', evidence: 1, url: 'https://example.org' },
+      }),
+    /未知/,
+  )
+  assert.throws(() => validateSite({ ...base, kind: 'bow' }), /屋面/)
+  const roof = { material: 'greyGreen', evidence: 3 }
+  const candidate = { ...p, site: { ...s, roof, levels: 2 } }
+  const applied = applyProposal(all, parseProposal(issueBody(candidate)))
+  assert.deepEqual(applied.sites[0].roof, roof)
+  assert.equal(applied.sites[0].levels, 2)
+})
+
+test('gate passage count is distinct from the number of bays', () => {
+  const site = all.find((c) => c.id === 'bianjing').sites.find((s) => s.id === 'xuande')
+  assert.equal(site.bays, 7)
+  assert.equal(site.passages, 5)
+  for (const n of [0, 1.5, 8, '2', null])
+    assert.throws(() => validateSite({ ...site, passages: n }), /门道数/)
+  assert.throws(() => validateSite({ ...site, kind: 'hall' }), /城门/)
+})

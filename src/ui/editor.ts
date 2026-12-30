@@ -1,5 +1,5 @@
 import type { City, Proposal, Site, Claim, Point } from '../types'
-import { kinds, themes, basis, baysOf, levelsOf } from '../catalog.mjs'
+import { canCover, roofMaterials, kinds, themes, basis, baysOf, levelsOf } from '../catalog.mjs'
 import { applyProposal, parseProposal, revision } from '../validate.mjs'
 import { issueBody, starterCity } from '../shared.mjs'
 import {
@@ -58,12 +58,13 @@ const number = (
 ) => input(label, name, value, '', 12, 'number', `min="${min}" max="${max}" step="${step}"`)
 const select = (label: string, name: string, dict: Record<string, string>, value?: string) =>
   `<label>${label}<select name="${name}">${options(dict, value)}</select></label>`
-function row(ev?: Claim) {
+function row(ev?: Claim, chosen = false) {
   return `<fieldset class="reference">
  <div class="row-title"><strong>支持哪一项判断</strong><button class="text-btn" type="button" data-action="removeRef">移除此条</button></div>
  <div class="two source-fields">${select('依据', 'basis', Object.fromEntries(basis.map((b) => [b, b])), ev?.basis)}${input('来源标题或书目', 'sourceTitle', ev?.title, '注明作者、篇页或图号', 160)}</div>
  ${input('资料链接', 'sourceURL', ev?.url, 'https://…', 600, 'url')}
- ${area('可核对的内容', 'claim', ev?.claim, '用自己的话概述本条材料支持的结论', 360)}</fieldset>`
+ ${area('可核对的内容', 'claim', ev?.claim, '用自己的话概述本条材料支持的结论', 360)}
+ <label class="roof-source"><input name="roofSource" type="radio" ${chosen ? 'checked' : ''}>这条资料支持屋面用材</label></fieldset>`
 }
 const text = (data: FormData, key: string) =>
   String(data.get(key) ?? '')
@@ -175,9 +176,11 @@ export class Editor {
     <div class="two">${number('横坐标 X', 'x', at[0], -478, 478)}${number('纵坐标 Z', 'z', at[1], -478, 478)}</div>
     <div class="two">${number('建筑缩放', 'size', s?.size ?? 1, 0.3, 2)}${number('朝向角度', 'angle', s?.angle ?? 0, -360, 360)}</div>
     <div class="two" id="specific"></div>
+    <div id="roof-choice">${select('屋面用材', 'roof', { '': '未考定 · 灰瓦示意', ...roofMaterials }, s?.roof?.material)}
+     <p class="fine">如有用材依据，请在相应的资料下勾选。推演范围请写进「推演与存疑」。</p></div>
     </div></div>
     <h3>资料出处</h3>
-    <div id="references">${s ? s.evidence.map(row).join('') : row()}</div>
+    <div id="references">${s ? s.evidence.map((r, i) => row(r, i + 1 === s.roof?.evidence)).join('') : row()}</div>
     <button type="button" class="text-btn" data-action="addRef">${icon('plus')}补充另一条依据</button>
     ${area('本次贡献说明', 'reason', proposal?.reason, '说明做了什么、为什么这样修改', 350)}
     <p class="warning" role="alert"></p>
@@ -214,17 +217,26 @@ export class Editor {
       const type = control('kind').value,
         levels = (type === s?.kind ? s.levels : undefined) ?? levelsOf(type),
         bays = (type === s?.kind ? s.bays : undefined) ?? baysOf(type)
+      $('#roof-choice').hidden = !canCover(type)
+      const reflect = () =>
+        form.classList.toggle('roof-selected', canCover(type) && !!control('roof').value)
+      control('roof').onchange = reflect
+      reflect()
       $('#specific').innerHTML =
         (levels
           ? number(
-              ['hall', 'gate'].includes(type) ? '檐数' : '层数',
+              ['hall', 'gate', 'palace'].includes(type) ? '檐数' : '层数',
               'levels',
               levels,
               1,
-              ['hall', 'gate'].includes(type) ? 2 : 15,
+              ['hall', 'gate', 'palace'].includes(type) ? 2 : 15,
               '1',
             )
-          : '') + (bays ? number('开间数', 'bays', bays, 1, 15, '1') : '')
+          : '') +
+        (bays ? number('开间数', 'bays', bays, 1, 15, '1') : '') +
+        (type === 'gate'
+          ? number('门道数', 'passages', type === s?.kind ? (s.passages ?? 3) : 3, 1, 7, '1')
+          : '')
     }
     params()
     control('kind').onchange = params
@@ -265,14 +277,23 @@ export class Editor {
       evidence: refs,
       at: [+read('x'), +read('z')],
     }
-    for (const key of ['levels', 'bays', 'size', 'angle'] as const) {
-      const fallback = { levels: levelsOf(site.kind), bays: baysOf(site.kind), size: 1, angle: 0 }[
-        key
-      ]
+    for (const key of ['levels', 'bays', 'passages', 'size', 'angle'] as const) {
+      const fallback = {
+        levels: levelsOf(site.kind),
+        bays: baysOf(site.kind),
+        passages: 3,
+        size: 1,
+        angle: 0,
+      }[key]
       if (d.has(key) && (+read(key) !== fallback || old?.[key] !== undefined))
         site[key] = +read(key)
       else delete site[key]
     }
+    if (canCover(site.kind) && read('roof')) {
+      const rows = Array.from(form.querySelectorAll<HTMLInputElement>('input[name=roofSource]'))
+      const evidence = rows.findIndex((r) => r.checked) + 1
+      site.roof = { material: read('roof') as NonNullable<Site['roof']>['material'], evidence }
+    } else delete site.roof
     if (this.selected && this.selected.kind !== site.kind) delete site.approach
     if (this.selected) moveView(this.selected, site)
     const p: Proposal = {
@@ -357,17 +378,23 @@ export class Editor {
         size: '缩放',
         levels: '层数',
         bays: '开间',
+        passages: '门道数',
+        roof: '屋面材料与依据',
         view: '取景位置',
         approach: '步行起点',
       }
       for (const [label, title] of Object.entries(labels)) {
         const key = label as keyof typeof labels
         const format = (v: Site) =>
-          key === 'kind'
-            ? kinds[v.kind]
-            : key === 'evidence'
-              ? v.evidence.map((e) => e.title + ' · ' + e.claim + ' ' + e.url).join(' / ')
-              : String(v[key] ?? '默认')
+          key === 'roof'
+            ? v.roof
+              ? roofMaterials[v.roof.material] + ' · 依据 ' + v.roof.evidence
+              : '未考定'
+            : key === 'kind'
+              ? kinds[v.kind]
+              : key === 'evidence'
+                ? v.evidence.map((e) => e.title + ' · ' + e.claim + ' ' + e.url).join(' / ')
+                : String(v[key] ?? '默认')
         const next = format(s),
           prev = old && format(old)
         if (prev !== next && (s[key] != null || old?.[key] != null))

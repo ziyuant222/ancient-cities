@@ -1,6 +1,6 @@
 import { atlas } from './map'
 import { head, cite, esc, icon, repo, openModal, $ } from './base'
-import { kinds, levelsOf, baysOf } from '../catalog.mjs'
+import { canCover, roofMaterials, kinds, levelsOf, baysOf } from '../catalog.mjs'
 import type { City, Site } from '../types'
 export const serial = (n: number) => String(n + 1).padStart(2, '0')
 export const cityList = (c: City) =>
@@ -38,20 +38,24 @@ export function info(c: City, s?: Site) {
  <button data-action="next" aria-label="下一处地标">${icon('next')}</button>
  <button class="plain" data-action="share" title="复制地标链接" aria-label="复制地标链接">${icon('share')}</button>
  </div>
+ ${document.getElementById('world') ? `<div class="panel-actions"><button class="line-btn" data-action="horse">从此骑马</button><button class="line-btn" data-action="bird">${icon('bird')}飞越此处</button></div>` : ''}
+ ${canCover(s.kind) && !s.roof ? '<p class="fine">屋面用材待考，灰瓦仅作示意。可从「完善地标」补充实物或文献依据。</p>' : ''}
  <h3>史料依据</h3>
- ${s.evidence.map((e) => `<section class="cite"><p><span>${esc(e.basis)}</span>${esc(e.claim)}</p>${cite(e.url, e.title)}</section>`).join('')}
+ ${s.evidence.map((e, i) => `<section class="cite"><p><span>${esc(e.basis)}</span>${s.roof?.evidence === i + 1 ? '<strong>屋面 · ' + roofMaterials[s.roof.material] + '</strong>　' : ''}${esc(e.claim)}</p>${cite(e.url, e.title)}</section>`).join('')}
  <h3>推演与存疑</h3><p class="note">${esc(s.uncertain)}</p>
- <details><summary>查看场景参数</summary><p>示意坐标　${s.at.join('，')}<br/>生成类型　${kinds[s.kind]} ${levels ? ' · ' + levels + (s.kind === 'hall' || s.kind === 'gate' ? ' 重檐层级' : ' 层') : ''} ${bays ? ' · ' + bays + ' 间' : ''}<br/>场景缩放　${s.size ?? 1} 倍</p><p class="fine">仅用于场景绘制，不代表实测尺寸。</p>${cite(repo + '/blob/main/cities/' + c.id + '.json', '在仓库查看城市数据')}</details>
- <div class="panel-actions"><button class="line-btn" data-action="walk">${icon('walk')}从此步行</button><button data-action="edit" class="primary">${icon('edit')}完善地标</button></div>
+ <details><summary>查看场景参数</summary><p>示意坐标　${s.at.join('，')}<br/>生成类型　${kinds[s.kind]} ${levels ? ' · ' + (['hall', 'gate', 'palace'].includes(s.kind) ? (levels === 1 ? '单檐' : '重檐') : levels + ' 层') : ''} ${bays ? ' · ' + bays + ' 间' : ''}${s.kind === 'gate' ? ' · ' + (s.passages ?? 3) + ' 门道' : ''}<br/>场景缩放　${s.size ?? 1} 倍</p><p class="fine">仅用于场景绘制，不代表实测尺寸。</p>${cite(repo + '/blob/main/cities/' + c.id + '.json', '在仓库查看城市数据')}</details>
+ <div class="panel-actions"><button class="line-btn" data-action="walk">${icon('walk')}步行</button><button data-action="edit" class="primary">${icon('edit')}完善地标</button></div>
  </div>`
 }
 export function help() {
   openModal(`${head('浏览指南', '如何游城')}<div class="body">
- <h3>转动与移动</h3><p>拖动旋转，滚轮或双指缩放。按住右键或 Shift 拖动平移，也可以双指平移。点击指南针朝北。</p>
+ <h3>骑马和飞鸟</h3><p>用 F 切换，W / S 进退，A / D 转向，拖动画面环顾，按住 Shift 加速。飞行时 E 上升、Q 下降，滚轮也能升降。选「骑马」降到附近空地。初次入城直接切换会从该城的推荐街道出发。</p>
+ <p>手机上用左摇杆前行、转向，右侧按住箭头升降和加速。按 1 到 4 切城，或点左上角城名。M 打开城图，L 查地标，N 切昼夜，R 回到起点。H 隐藏信息，双击画面可以恢复。P 保存当前画面。</p>
+ <h3>自由观察 · V</h3><p>拖动旋转，滚轮或双指缩放。按住右键或 Shift 拖动平移，也可以双指平移。点击指南针朝北。</p>
  <h3>走上街道</h3><p>选择「步行」，用 WASD 或方向键控制移动，按住 Shift 加速，拖动画面环顾。手机上用左下摇杆移动。可以在地标详情选择从此步行。</p>
- <h3>图层与推演</h3><p>右侧图层按钮可在街市演绎与地标复原之间切换。进入史料城图后可以按来源类别筛选、搜索，并在二维图上修改提案。</p>
+ <h3>图层与推演</h3><p>菜单中的复原图层可在街市演绎与地标复原之间切换。进入史料城图后可以按来源类别筛选、搜索，并在二维图上修改提案。</p>
  <h3>沿途考订</h3><p>点击场景中的地标名，或从「城图」选择地点查看依据。打开「参与共建」即可预览新增与修订提案。</p>
- <p class="fine">Esc 关闭浮层或结束漫游。画面中的昼夜、人物与街市均为艺术演绎。</p></div>`)
+ <p class="fine">Esc 开关菜单或关闭浮层。画面中的昼夜、人物与街市均为艺术演绎。</p></div>`)
 }
 export function about() {
   openModal(`${head('开源中国古代城市复原', '城阙志')}<div class="body">

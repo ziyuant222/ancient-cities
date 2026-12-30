@@ -1,6 +1,7 @@
 import type { City, Proposal } from '../types'
 import { $, esc, icon } from './base'
 export function header(cities: City[], city: City, draft?: Proposal) {
+  $('#nav').hidden = false
   const initial = cities.slice(0, 4)
   const option = (c: City) =>
     `<button data-city="${c.id}" aria-pressed="${c.id === city.id}"><small>${esc(c.era)}</small><strong>${esc(c.name)}</strong></button>`

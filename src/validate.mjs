@@ -1,4 +1,14 @@
-import { basis, kinds, themes, kindsOfZones, kindsOfWays, coords, starterPlan } from './catalog.mjs'
+import {
+  canCover,
+  roofMaterials,
+  basis,
+  kinds,
+  themes,
+  kindsOfZones,
+  kindsOfWays,
+  coords,
+  starterPlan,
+} from './catalog.mjs'
 export const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 export function validId(id) {
   return (
@@ -65,7 +75,11 @@ function identifier(id, label) {
   check(validId(id), label + ' 需以英文小写字母开头，仅含小写字母、数字和短横线，最多 42 字符')
 }
 export function validateSite(s) {
-  record(s, 'id name kind at text uncertain evidence size levels bays angle view approach', '地标')
+  record(
+    s,
+    'id name kind at text uncertain evidence size levels bays passages angle view approach roof',
+    '地标',
+  )
   identifier(s.id, '地标 ID')
   string(s.name, '地标名称', 32)
   check(typeof s.kind === 'string' && Object.hasOwn(kinds, s.kind), '请选择建筑类型')
@@ -81,15 +95,34 @@ export function validateSite(s) {
   if (s.angle !== undefined) num(s.angle, -360, 360, '朝向')
   if (s.size !== undefined) num(s.size, 0.3, 2, '缩放')
   if (s.levels !== undefined) {
-    num(s.levels, 1, ['hall', 'gate'].includes(s.kind) ? 2 : 15, '层数')
+    num(s.levels, 1, ['hall', 'gate', 'palace'].includes(s.kind) ? 2 : 15, '层数')
     check(Number.isInteger(s.levels), '层数须为整数')
   }
   if (s.bays !== undefined) {
     num(s.bays, 1, 15, '开间')
     check(Number.isInteger(s.bays), '开间须为整数')
   }
+  if (s.passages !== undefined) {
+    check(s.kind === 'gate', '只有城门可以指定门道数')
+    num(s.passages, 1, 7, '门道数')
+    check(Number.isInteger(s.passages), '门道数须为整数')
+  }
   list(s.evidence, '证据', 1, 10)
   s.evidence.forEach(validateClaim)
+  if (s.roof !== undefined) {
+    check(canCover(s.kind), '该类型不支持单独指定屋面')
+    record(s.roof, 'material evidence', '屋面')
+    check(
+      typeof s.roof.material === 'string' && Object.hasOwn(roofMaterials, s.roof.material),
+      '请选择支持的屋面材料',
+    )
+    check(
+      Number.isInteger(s.roof.evidence) &&
+        s.roof.evidence >= 1 &&
+        s.roof.evidence <= s.evidence.length,
+      '请在资料出处中选择一条支持屋面用材的依据',
+    )
+  }
   return s
 }
 function validateClaim(e) {

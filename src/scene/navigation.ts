@@ -1,9 +1,11 @@
+import { landing } from './skyline'
+import { Travel, lens, type TravelMode } from './travel'
 import * as T from 'three'
 import type { Point, Pose, Site } from '../types'
 import { clamp, radians } from './geometry'
 import { radiusOf } from '../catalog.mjs'
 import type { Viewer } from './viewer'
-export type Mode = 'vista' | 'walk'
+export type Mode = 'vista' | 'walk' | TravelMode
 export const sitePose = (s: Site): Pose => {
   if (s.view) return [...s.view]
   let y =
@@ -64,6 +66,10 @@ function fit(r: number, aspect: number) {
 }
 export class Navigation {
   mode: Mode = 'vista'
+  travel: Travel
+  get mounted() {
+    return this.mode === 'horse' || this.mode === 'bird'
+  }
   animation?: Animation
   held = new Set<string>()
   touches = new Map<number, Point>()
@@ -82,7 +88,9 @@ export class Navigation {
   onPick = (_id: string) => {}
   onInput = () => {}
   onMode = () => {}
+  onNoGround = () => {}
   constructor(public v: Viewer) {
+    this.travel = new Travel(v)
     const el = v.canvas
     el.addEventListener('contextmenu', (e) => e.preventDefault())
     el.addEventListener('pointerdown', (e) => {
@@ -104,11 +112,13 @@ export class Navigation {
         const other = Array.from(this.touches.entries()).find(([k]) => k !== e.pointerId)![1]
         const old = Math.hypot(other[0] - prev[0], other[1] - prev[1]),
           len = Math.hypot(other[0] - e.clientX, other[1] - e.clientY)
+        if (this.mounted) this.travel.altitude((old - len) * 0.26)
         if (this.mode === 'vista') {
           this.zoom(clamp(old / Math.max(len, 1), 0.65, 1.6))
           this.pan(dx * 0.5, dy * 0.5)
         }
-      } else if (this.mode === 'walk') {
+      } else if (this.mounted) this.travel.turn(dx, dy)
+      else if (this.mode === 'walk') {
         this.yaw -= dx * 0.00385
         this.pitch = clamp(this.pitch - dy * 0.0036, -1.26, 1.43)
       } else if (e.buttons === 2 || e.buttons === 4 || e.shiftKey) this.pan(dx, dy)
@@ -140,6 +150,8 @@ export class Navigation {
       'wheel',
       (e) => {
         e.preventDefault()
+        if (this.mounted)
+          this.travel.altitude(clamp(e.deltaY * (e.deltaMode ? 0.9 : 0.055), -15, 15))
         if (this.mode === 'vista') {
           this.interrupt()
           this.zoom(Math.exp(clamp(e.deltaY * (e.deltaMode ? 0.03 : 0.0012), -0.48, 0.48)))
@@ -152,7 +164,7 @@ export class Navigation {
         e.metaKey ||
         e.altKey ||
         e.ctrlKey ||
-        document.querySelector('dialog[open]') ||
+        document.querySelector('dialog[open],#pause:not([hidden])') ||
         (e.target as HTMLElement)?.closest('input,select,textarea,[contenteditable]')
       )
         return
@@ -162,6 +174,7 @@ export class Navigation {
           'KeyS',
           'KeyW',
           'KeyD',
+          ...(this.mode === 'bird' ? ['KeyE', 'KeyQ', 'KeyC', 'Space'] : []),
           'ArrowUp',
           'ArrowDown',
           'ArrowLeft',
@@ -207,6 +220,10 @@ export class Navigation {
     return ''
   }
   zoom(factor: number) {
+    if (this.mounted) {
+      this.travel.altitude((factor - 1) * 22)
+      return
+    }
     if (this.mode === 'walk') return
     const p = this.v.pose
     p[3] = clamp(p[3] * factor, 9, 1680)
@@ -240,9 +257,37 @@ export class Navigation {
       false,
     )
   }
-  enterWalk(s?: Site) {
+  go(mode: TravelMode, site?: Site, home = false, instant = false) {
+    this.clearKeys()
+    this.animation = undefined
     const city = this.v.pen.city
-    if (this.mode === 'vista') this.before = [...this.v.pose]
+    const switched = this.mounted && !home && !site
+    if (!switched && this.mode === 'vista') this.before = [...this.v.pose]
+    let start: [number, number, number] | undefined,
+      entry: Pose | undefined,
+      look: number | undefined
+    if (mode === 'bird') {
+      if (!switched) entry = site ? sitePose(site) : city.home
+    } else {
+      const t = this.travel
+      const place = switched
+        ? { x: t.x, z: t.z, yaw: t.yaw, pitch: 0 }
+        : site
+          ? this.approach(site)
+          : { x: city.walk[0], z: city.walk[1], yaw: city.walk[2] * radians, pitch: 0 }
+      if (!place) return this.onNoGround()
+      const land = landing(this.v.pen.ground, place.x, place.z, place.yaw)
+      if (!land) return this.onNoGround()
+      start = [...land, place.yaw / radians]
+      if (site && !switched) look = clamp(place.pitch * 0.75 - 0.038, -0.135, 0.241)
+    }
+    this.mode = mode
+    this.travel.begin(mode, entry, start, instant, look)
+    this.travel.flyingHome = mode === 'bird' && !!entry && !site
+    this.onMode()
+  }
+  private approach(s?: Site) {
+    const city = this.v.pen.city
     let [x, z, yaw] = city.walk
     let pitch = 5
     if (s) {
@@ -277,33 +322,49 @@ export class Navigation {
       x = s.at[0] + k * (u * Math.cos(a) + w * Math.sin(a))
       z = s.at[1] + k * (w * Math.cos(a) - u * Math.sin(a))
     }
-    const [X, Z] = this.findClear(x, z)
+    const point = landing(this.v.pen.ground, x, z, yaw * radians)
+    if (!point) return undefined
+    const [X, Z] = point
+    let angle = s ? Math.atan2(X - s.at[0], Z - s.at[1]) : yaw * radians
+    if (city.id === 'changan' && s?.id === 'hanyuan' && s.kind === 'palace')
+      angle = (s.angle ?? 0) * radians
+    return { x: X, z: Z, yaw: angle, pitch: pitch * radians }
+  }
+  enterWalk(s?: Site) {
+    const place = this.approach(s)
+    if (!place) return this.onNoGround()
+    if (this.mounted) {
+      this.travel.stop()
+      this.mode = 'vista'
+    }
+    lens(this.v, 59, 0.14)
+    if (this.mode === 'vista') this.before = [...this.v.pose]
+    const { x: X, z: Z } = place
     this.animation = undefined
     this.mode = 'walk'
     this.walkX = X
     this.walkZ = Z
-    this.yaw = s ? Math.atan2(X - s.at[0], Z - s.at[1]) : yaw * radians
-    this.pitch = pitch * radians
+    this.yaw = place.yaw
+    this.pitch = place.pitch
     this.eye = (this.v.pen.ground.height(X, Z) ?? 0) + 1.96
     this.clearKeys()
     this.walk(0)
     this.v.shadows()
     this.onMode()
   }
-  private findClear(x: number, z: number): Point {
-    const g = this.v.pen.ground
-    for (let d = 0; d < 550; d += 1.6) {
-      const n = Math.ceil(d * 2) + 1
-      for (let i = 0; i < n; i++) {
-        const X = x + Math.sin((i * 6.283) / n) * d,
-          Z = z + Math.cos((i * 6.283) / n) * d
-        if (g.height(X, Z) !== null) return [X, Z]
-      }
-    }
-    return [0, 0]
-  }
   leaveWalk(restore = true) {
+    if (this.mounted) {
+      const t = this.travel
+      t.stop()
+      this.clearKeys()
+      this.mode = 'vista'
+      this.v.setPose([t.x, t.z, t.y, 12, t.yaw / radians, 16])
+      this.onMode()
+      if (restore) this.fly(this.before ?? this.v.pen.city.home, 850, false)
+      return
+    }
     if (this.mode !== 'walk') return
+    lens(this.v, 45, 0.45)
     this.clearKeys()
     this.mode = 'vista'
     this.onMode()
@@ -338,7 +399,8 @@ export class Navigation {
   }
   update(now: number, dt: number) {
     const a = this.animation
-    if (this.mode === 'walk') this.walk(dt)
+    if (this.mounted) this.travel.update(dt, this.held, this.joystick)
+    else if (this.mode === 'walk') this.walk(dt)
     else if (a) {
       const t = clamp((now - a.start) / a.ms, 0, 1),
         e = t * t * (3 - 2 * t)

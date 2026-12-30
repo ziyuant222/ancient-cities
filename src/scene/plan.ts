@@ -56,8 +56,10 @@ export class Ground {
     width: number
     len: number
     top: number
-    round: boolean
+    round: boolean | 'octagon'
   }[] = []
+  hills: ((x: number, z: number) => number)[] = []
+  ponds: Point[][] = []
   approaches: Segment[] = []
   constructor(public city: City) {
     for (const site of city.sites) {
@@ -95,17 +97,35 @@ export class Ground {
   wet(x: number, z: number, pad = 0) {
     return (
       this.streams.some((s) => segDistance(s, x, z) < s.w / 2 + pad) ||
+      this.ponds.some((l) => contains(l, x, z)) ||
       this.plan.lakes.some((l) => contains(l, x, z))
     )
   }
   inApproach(x: number, z: number, pad = 0) {
     return this.approaches.some((s) => segDistance(s, x, z) < s.w * 0.5 + pad)
   }
+  onRoute(x: number, z: number, pad = 0) {
+    return (this.plan.routes ?? []).some(({ kind, from, to }) => {
+      if (kind !== 'walk' && kind !== 'attendants') return false
+      const u = to[0] - from[0],
+        v = to[1] - from[1]
+      const t = clamp(
+        ((x - from[0]) * u + (z - from[1]) * v) / Math.max(0.001, u * u + v * v),
+        0,
+        1,
+      )
+      return (
+        Math.hypot(x - from[0] - t * u, z - from[1] - t * v) < pad + (kind === 'walk' ? 1.51 : 0.61)
+      )
+    })
+  }
   busy(x: number, z: number, pad = 0) {
     return (
       this.inApproach(x, z, pad) ||
+      this.onRoute(x, z, pad) ||
       this.city.sites.some((s) => insideLot(s, x, z, pad)) ||
       this.segments.some((s) => segDistance(s, x, z) < s.w / 2 + pad) ||
+      this.ponds.some((l) => contains(l, x, z)) ||
       this.plan.lakes.some((l) => contains(l, x, z))
     )
   }
@@ -148,15 +168,25 @@ export class Ground {
           dz = z - slab.z,
           c = Math.cos(slab.angle),
           s = Math.sin(slab.angle)
-        const inside = slab.round
-          ? Math.hypot(dx, dz) < slab.width * 0.5
-          : Math.abs(dx * c - dz * s) < slab.width * 0.5 &&
-            Math.abs(dx * s + dz * c) < slab.len * 0.5
+        const inside =
+          slab.round === 'octagon'
+            ? Math.hypot(dx, dz) *
+                Math.cos(
+                  Math.atan2(dz, dx) +
+                    slab.angle -
+                    (Math.round((Math.atan2(dz, dx) + slab.angle) / (Math.PI / 4)) * Math.PI) / 4,
+                ) <
+              slab.width * 0.5 * Math.cos(Math.PI / 8)
+            : slab.round
+              ? Math.hypot(dx, dz) < slab.width * 0.5
+              : Math.abs(dx * c - dz * s) < slab.width * 0.5 &&
+                Math.abs(dx * s + dz * c) < slab.len * 0.5
         if (inside) floor = Math.max(floor ?? 0, slab.top)
       }
     }
     if (floor === null && this.wet(x, z)) return null
-    const y = floor ?? 0.1
+    let y = floor ?? 0.1
+    if (floor === null) for (const hill of this.hills) y = Math.max(y, hill(x, z))
     const collides = this.obstacles
       .get(Math.floor(x / 16) + Math.floor(z / 16) * 1024)
       ?.some(

@@ -1,3 +1,4 @@
+import { cityTile, roofFinish } from './craft'
 import type { Pen } from './pen'
 import { tint } from './geometry'
 
@@ -48,7 +49,7 @@ export function steps(
     for (let i = 0; i < n; i++) {
       const y = (h * (n - i)) / n,
         d = depth / n
-      p.box(0, y * 0.5, d * (i + 0.5), width, y, d + 0.006, tint(c, i % 2 ? 0.95 : 1))
+      p.box(0, y * 0.5, d * (i + 0.5), width, y, d + 0.006, tint(c, i % 2 ? 0.95 : 1), 0, 'rock')
     }
     for (const side of sides)
       p.line([side * width * 0.5, h + 0.17, 0], [side * width * 0.5, 0.17, depth], 0.44, c)
@@ -71,7 +72,18 @@ export function plinth(p: Pen, w: number, d: number, h: number, layers = 1, fanc
     const y = h / layers,
       a = w - j * 4,
       b = d - j * 4
-    p.box(0, (j + 0.5) * y, 0, a, y, b, tint(c, 0.83))
+    const marble = p.city.id === 'beijing' && p.site === 'taihemen'
+    p.box(
+      0,
+      (j + 0.5) * y,
+      0,
+      a,
+      y,
+      b,
+      marble ? tint(c, 0.79) : '#8a7b69',
+      0,
+      marble ? 'ashlar' : 'brick',
+    )
     p.box(0, (j + 1) * y - 0.13, 0, a + 0.6, 0.28, b + 0.6, c, 0, 'stone')
     p.box(0, j * y + 0.21, 0, a + 0.3, 0.39, b + 0.3, tint(c, 0.78))
     p.terrace(a, b, (j + 1) * y)
@@ -95,16 +107,43 @@ export function roof(
   d: number,
   h: number,
   c: string,
-  style: 'hip' | 'pyramid' | 'gable' = 'hip',
+  style: 'hip' | 'pyramid' | 'gable' | 'halfHip' = 'hip',
   rich = true,
 ) {
+  if (c === p.palette.roof) c = cityTile(p.city, p.site)
   const shape =
-    style === 'pyramid' ? 'peak' : style === 'gable' ? 'gable' : rich ? 'roof' : 'lowroof'
-  const f = style === 'pyramid' ? 0.01 : style === 'gable' ? 0.96 : 0.44
+    style === 'halfHip'
+      ? 'halfHip'
+      : style === 'pyramid'
+        ? 'peak'
+        : style === 'gable'
+          ? 'gable'
+          : rich
+            ? 'roof'
+            : 'lowroof'
+  const f =
+    style === 'halfHip' ? 0.76 : style === 'pyramid' ? 0.01 : style === 'gable' ? 0.96 : 0.44
   const ridge = w * f * 0.5,
-    trim = rich ? (p.city.theme === 'capital' ? '#ffbd41' : tint(c, 1.45)) : tint(c, 1.22)
+    trim = ['rim', 'darkRim'].includes(roofFinish(p.city, p.site, c))
+      ? '#325643'
+      : tint(c, rich ? 1.22 : 1.08)
   const r = Math.max(0.17, w * 0.012)
   p.add(shape, 0, y, 0, w, h, d, c, 0, 'tile')
+  if (p.site && rich && style === 'hip')
+    p.detail(1, () => {
+      p.add(
+        w > 41 ? 'largeRibs' : w > 22 ? 'ribs' : 'smallRibs',
+        0,
+        y,
+        0,
+        w,
+        h,
+        d,
+        tint(c, 0.97),
+        0,
+        'roll',
+      )
+    })
   p.box(0, y + h * 1.025, 0, w * f + 0.54, r * 1.2, r * 1.29, trim)
   p.box(
     0,
@@ -129,15 +168,43 @@ export function roof(
     }
     for (const end of sides) {
       const edge = (v: number): [number, number, number] => [
-        side * (w * 0.5 - (w * 0.5 - ridge) * v),
+        side * (w * 0.5 - (w * 0.5 - ridge) * (style === 'halfHip' ? Math.min(1, v / 0.4) : v)),
         y + h * (v * (0.57 + 0.43 * v) + 0.14 * (1 - 0.48 * v)),
         end * d * 0.5 * (1 - v),
       ]
       for (let j = 0; j < 5; j++) p.line(edge(j / 5), edge((j + 1) / 5), r * 0.63, trim)
+      if (style === 'halfHip') {
+        const [X, Y, Z] = edge(0.4)
+        // Upright gable above the four lower hips, framed with bargeboards.
+        const x = X + side * 0.035
+        const paint = p.city.id === 'beijing' && p.site === 'zhonglou' ? '#5b5553' : p.palette.red
+        const n = 11
+        for (let j = 0; j < n; j++) {
+          const t = (j + 0.5) / n
+          const g = edge(0.4 + 0.6 * t)
+          p.box(
+            x,
+            (Y + g[1]) * 0.5 - 0.07,
+            g[2],
+            0.107,
+            g[1] - Y + 0.157,
+            Math.abs(Z) / n + 0.016,
+            paint,
+          )
+        }
+        p.line([x, Y - 0.021, Z], [x, Y - 0.021, 0], 0.28, p.palette.wood)
+        p.line(
+          [x + side * 0.078, Y, 0],
+          [x + side * 0.078, y + 1.077 * h, 0],
+          0.191,
+          p.palette.wood,
+        )
+      }
       const e = edge(0)
       p.line(e, [e[0] + side * r, e[1] + r * 0.75, e[2] + end * r], r * 0.66, trim)
       p.detail(1, () => {
-        for (let i = 1; i <= 5; i++) {
+        if (p.city.id !== 'beijing' || p.site !== 'taihe') return
+        for (let i = 1; i <= 10; i++) {
           const [x, Y, z] = edge(i * 0.042)
           p.add('leaf', x, Y + r * 0.4, z, r * 0.57, r * 0.83, r * 0.56, trim)
         }
@@ -170,12 +237,52 @@ export function hall(
     post = Math.min(0.92, step * 0.126),
     rise = Math.min(d * 0.34, w * 0.216)
   const core = d * 0.68
+  const highQing = p.city.id === 'beijing' && p.site === 'taihe' && w > 40
+  const tang = p.city.theme === 'tang'
+  const cap =
+    (p.city.id === 'beijing' &&
+      ['taihemen', 'tianan', 'zhengyang', 'yongding', 'gulou'].includes(p.site)) ||
+    (p.city.id === 'linan' && p.site === 'deshou') ||
+    (p.city.id === 'bianjing' && p.site === 'xuande' && w < 14)
+      ? 'halfHip'
+      : 'hip'
+  const mainTang = p.city.id === 'changan' && p.site === 'hanyuan' && w > 40
   if (!open) {
-    p.box(0, height * 0.44, 0, w * 0.9, height * 0.88, core, pal.red)
+    p.box(0, height * 0.44, 0, w * 0.9, height * 0.88, core, tang ? '#d7c6a9' : pal.red, 0, 'clay')
     p.block(0, 0, w * 0.9, core)
+    if (mainTang) {
+      // Plastered infill on the rear and gable walls, edged in red near the floor.
+      p.box(0, 0.69, 0, w * 0.901, 0.31, core + 0.04, pal.red)
+      p.box(0, 0.18, 0, w * 0.905, 0.36, core + 0.21, pal.stone)
+    }
   }
   p.box(0, height * 0.9, 0, w * 1.06, height * 0.21, d * 1.07, pal.beam)
-  p.box(0, height * 0.787, 0, w * 1.034, 0.21, d * 1.03, pal.gold)
+  p.box(0, height * 0.787, 0, w * 1.034, 0.21, d * 1.03, highQing ? pal.beam : pal.red)
+  if (highQing || mainTang)
+    p.detail(1, () => {
+      // Exposed rafter tails, cross beams and a supported soffit below the eaves.
+      for (const side of sides) {
+        p.box(0, height * 0.773, side * d * 0.489, w * 1.018, 0.26, 0.65, pal.red)
+        p.box(
+          0,
+          height * 0.763,
+          side * d * 0.498,
+          w * 1.014,
+          0.068,
+          0.38,
+          highQing ? pal.gold : '#8e3823',
+        )
+        for (let j = 0; j <= bays; j++) {
+          const x = (j / bays - 0.5) * w
+          p.box(x, height * 0.776, side * d * 0.398, 0.39, 0.31, d * 0.216, pal.red)
+          p.box(x, height * 0.757, side * d * 0.416, 0.213, 0.147, d * 0.169, pal.beam)
+        }
+        for (let j = 0; j < bays * 6; j++) {
+          const x = ((j + 0.5) / (bays * 6) - 0.5) * w
+          p.box(x, height * 0.771, side * d * 0.413, 0.13, 0.24, d * 0.189, pal.red)
+        }
+      }
+    })
   p.box(0, height * 0.99, 0, w * 1.118, 0.35, d * 1.13, pal.red)
   for (const side of sides) {
     for (let j = 0; j <= bays; j++) {
@@ -187,11 +294,137 @@ export function hall(
         p.post(x, 0.24, z, post * 1.6, 0.48, pal.stone)
         p.post(x, 0.55, z, post * 1.36, 0.24, pal.wood)
         p.box(x, height * 0.9, z, post * 3, 0.5, post * 3, pal.beam)
+        if (highQing) {
+          p.box(x, height * 0.82, side * d * 0.532, post * 1.43, 0.46, 0.4, pal.beam)
+          p.post(x, height * 0.716, z, post * 1.12, 0.088, pal.gold)
+          // Secondary bracket clusters are set farther out than the beam face.
+          if (j !== bays)
+            for (const t of [0.25, 0.5, 0.75]) {
+              const X = x + step * t
+              p.box(X, height * 0.928, side * d * 0.545, 0.37, 0.31, 0.74, pal.beam)
+              p.box(X, height * 0.947, side * d * 0.558, 0.69, 0.126, 0.31, pal.gold)
+              p.box(X, height * 0.967, side * d * 0.562, 0.213, 0.153, 0.537, pal.red)
+            }
+        }
         p.box(x, height * 0.947, z, post * 1.53, 0.44, post * 4.2, pal.red)
         p.box(x, height * 0.98, z, post * 4, 0.36, post * 2.5, pal.gold)
       })
-      if (j === bays || open) continue
+      if (p.site)
+        p.detail(1, () => {
+          const factor = tang ? 1.21 : 0.93
+          for (let r = 0; r < 3; r++) {
+            const depth = post * (1 + r * 0.56) * factor
+            const line = height * (0.814 + r * 0.052)
+            const length = post * (1.91 + r * 0.63) * factor
+            p.box(x, line, z + side * depth, length, height * 0.038, post * 0.54, pal.beam)
+            for (const k of sides) {
+              p.box(
+                x + k * length * 0.38,
+                line + height * 0.031,
+                z + side * depth,
+                post * 0.42,
+                height * 0.04,
+                post * 0.57,
+                tang ? pal.red : pal.gold,
+              )
+            }
+            p.add(
+              'cube',
+              x,
+              line,
+              z + side * depth * 0.77,
+              post * 0.43,
+              height * 0.041,
+              depth * 1.04,
+              tang ? pal.red : pal.beam,
+              0,
+              'lacquer',
+              -0.17 * side,
+            )
+          }
+        })
+      if (j === bays || open || (mainTang && side < 0)) continue
       const u = x + step / 2
+      if (highQing) {
+        const face = side * (core * 0.5 + 0.174)
+        p.box(u, height * 0.38, face, step * 0.985, height * 0.76, 0.31, '#732417', 0, 'lacquer')
+        for (let k = 0; k < 6; k++) {
+          const span = step / 6,
+            x0 = x + span * (k + 0.5)
+          p.box(
+            x0,
+            height * 0.474,
+            face + side * 0.174,
+            span * 0.83,
+            height * 0.39,
+            0.096,
+            '#ac8561',
+            0,
+            'lattice',
+          )
+          p.detail(2, () => {
+            p.box(
+              x0,
+              height * 0.396,
+              face + side * 0.207,
+              span * 0.086,
+              height * 0.755,
+              0.098,
+              pal.red,
+            )
+            p.box(
+              x0,
+              height * 0.158,
+              face + side * 0.197,
+              span * 0.742,
+              height * 0.133,
+              0.06,
+              '#561c12',
+              0,
+              'lacquer',
+            )
+            p.box(
+              x0,
+              height * 0.157,
+              face + side * 0.232,
+              span * 0.614,
+              height * 0.118,
+              0.067,
+              '#942b11',
+              0,
+              'lacquer',
+            )
+            for (const h of [0.071, 0.244, 0.681]) {
+              p.box(x0, height * h, face + side * 0.236, span * 0.907, 0.081, 0.086, pal.gold)
+              p.add(
+                'ball',
+                x0 + span * 0.343,
+                height * h,
+                face + side * 0.302,
+                0.095,
+                0.095,
+                0.134,
+                '#d6a448',
+                0,
+                'bronze',
+              )
+            }
+          })
+        }
+        p.box(
+          u,
+          height * 0.874,
+          side * (d * 0.535 + 0.044),
+          step * 0.892,
+          step * 0.126,
+          0.125,
+          '#fff4d9',
+          0,
+          'hexi',
+        )
+        p.box(u, height * 0.831, side * (d * 0.535 + 0.04), step * 0.86, 0.052, 0.13, pal.gold)
+        continue
+      }
       p.box(u, height * 0.4, side * (core * 0.5 + 0.05), step * 0.87, height * 0.75, 0.2, '#502a20')
       p.box(
         u,
@@ -208,13 +441,15 @@ export function hall(
         p.box(
           u,
           height * 0.872,
-          z + side * post * 0.128,
-          step * 0.83,
+          side * (d * 0.535 + 0.044),
+          step * 0.892,
           height * 0.068,
-          post * 1.3,
-          '#245459',
+          0.125,
+          pal.beam,
+          0,
+          'lacquer',
         )
-        p.box(u, height * 0.87, z + side * post * 0.77, 0.42, 0.42, 0.16, pal.gold)
+        if (!tang) p.box(u, height * 0.87, side * (d * 0.535 + 0.133), 0.26, 0.26, 0.09, pal.gold)
         for (let k = -2; k <= 2; k++)
           p.box(
             u + step * 0.17 * k,
@@ -239,12 +474,9 @@ export function hall(
     }
     for (let j = 1; j < 4; j++)
       p.post((side * w) / 2, height * 0.415, (j - 2) * d * 0.25, post, height * 0.83, pal.red)
-    for (const s of sides) lamp(p, s * w * 0.421, height * 0.62, side * d * 0.52, 0.98)
+    if (!tang && !highQing && !(p.city.id === 'bianjing' && p.site === 'xuande'))
+      for (const s of sides) lamp(p, s * w * 0.421, height * 0.62, side * d * 0.52, 0.98)
   }
-  p.box(0, height * 0.768, d * 0.54, step * 0.75, height * 0.187, 0.3, pal.gold)
-  p.box(0, height * 0.768, d * 0.54 + 0.17, step * 0.7, height * 0.15, 0.12, '#21424a')
-  for (let j = 0; j < 3; j++)
-    p.box((j - 1) * step * 0.17, height * 0.77, d * 0.54 + 0.26, 0.23, 0.53, 0.095, pal.gold)
   if (layers > 1) {
     roof(p, height * 1.06, w * 1.28, d * 1.38, rise * 0.79, c)
     p.box(0, height * 1.21, 0, w * 0.86, height * 0.62, d * 0.83, pal.red)
@@ -263,8 +495,8 @@ export function hall(
             pal.gold,
           )
     })
-    roof(p, height * 1.57, w * 1.09, d * 1.17, rise * 1.14, c)
-  } else roof(p, height * 1.055, w * 1.28, d * 1.36, rise, c)
+    roof(p, height * 1.57, w * 1.09, d * 1.17, rise * 1.14, c, cap)
+  } else roof(p, height * 1.055, w * 1.28, d * 1.36, rise * (mainTang ? 1.26 : 1), c, cap)
 }
 export function pavilion(p: Pen, w = 11) {
   const r = p.palette

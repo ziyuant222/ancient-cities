@@ -1,3 +1,6 @@
+import { groves } from './land'
+import { shore } from './shore'
+import { cityWall, wayFinish } from './craft'
 import type { Pen } from './pen'
 import { sides, roof, hall, pavilion, lamp } from './architecture'
 import { sight } from './sights'
@@ -39,12 +42,42 @@ function walls(p: Pen) {
       )
         continue
       p.at(x, 0, z, angle, 1, () => {
-        p.box(0, H * 0.5, 0, step + 0.01, H, w, pal.wall)
+        p.box(
+          0,
+          H * 0.5,
+          0,
+          step + 0.01,
+          H,
+          w,
+          p.city.theme === 'capital' ? '#726e64' : '#ae8b61',
+          0,
+          cityWall(p.city),
+        )
         p.block(0, 0, step, w)
         p.box(0, H, 0, step + 0.03, 0.46, w + 0.44, pal.tiles[1])
         if (j % 2 === 0 || p.city.theme === 'capital') {
-          p.box(0, H + 0.57, w * 0.42, step * 0.61, 0.89, 0.52, pal.wall)
-          p.box(0, H + 0.57, -w * 0.42, step * 0.61, 0.89, 0.52, pal.wall)
+          p.box(
+            0,
+            H + 0.57,
+            w * 0.42,
+            step * 0.61,
+            0.89,
+            0.52,
+            p.city.theme === 'capital' ? '#726e64' : '#ae8b61',
+            0,
+            cityWall(p.city),
+          )
+          p.box(
+            0,
+            H + 0.57,
+            -w * 0.42,
+            step * 0.61,
+            0.89,
+            0.52,
+            p.city.theme === 'capital' ? '#726e64' : '#ae8b61',
+            0,
+            cityWall(p.city),
+          )
         }
         if (j === 0 && length > 71 && w >= 4) p.at(0, H, 0, 0, 0.81, () => pavilion(p, 11))
       })
@@ -106,7 +139,34 @@ function ways(p: Pen) {
       }
       if (edge < length / 2) parts.push([edge, length / 2])
       for (const [a, b] of parts)
-        p.box(0, y, (a + b) / 2, w, path ? 0.2 : 0.032, b - a, pal.road, 0, 'dust')
+        p.box(
+          0,
+          y,
+          (a + b) / 2,
+          w,
+          path ? 0.2 : 0.032,
+          b - a,
+          avenue && p.city.theme === 'lake' ? '#99968b' : pal.road,
+          0,
+          wayFinish(p.city, avenue, path),
+        )
+      if (avenue && p.city.id === 'linan') {
+        // A narrow staggered brick strip along each side, distinct from the
+        // decorative cross-laid panels on the palace grounds.
+        for (const side of sides) {
+          p.box(side * (w * 0.5 - 1.934), 0.081, 0, 3.75, 0.024, length, '#8b7765', 0, 'laneBrick')
+          p.box(side * (w * 0.5 - 3.82), 0.088, 0, 0.134, 0.03, length, '#817663', 0, 'slab')
+        }
+      }
+      if (avenue && p.city.id === 'beijing') {
+        // The court precinct has a stone ceremonial path within the brick-paved forecourt.
+        const lo = Math.max(-length / 2, -194 - z),
+          hi = Math.min(length / 2, 84 - z)
+        if (hi > lo) {
+          p.box(0, 0.085, (lo + hi) * 0.5, w, 0.014, hi - lo, '#938b80', 0, 'stone')
+          p.box(0, 0.101, (lo + hi) * 0.5, 6, 0.019, hi - lo, '#b9b4a6', 0, 'slab')
+        }
+      }
       for (const side of sides) {
         if (avenue || path) {
           for (const [a, b] of parts)
@@ -171,7 +231,17 @@ function suburbs(p: Pen) {
       continue
     }
     if (kind === 'court' || kind === 'plaza') {
-      p.box(x + w / 2, 0.018, z + d / 2, w, 0.034, d, p.palette.road, 0, 'stone')
+      p.box(
+        x + w / 2,
+        0.018,
+        z + d / 2,
+        w,
+        0.034,
+        d,
+        p.city.theme === 'capital' ? '#938b80' : '#b49f82',
+        0,
+        p.city.theme === 'capital' ? 'stone' : 'dust',
+      )
       if (kind === 'court') {
         const cols = Math.floor(w / 48),
           rows = Math.floor(d / 51)
@@ -197,7 +267,7 @@ function suburbs(p: Pen) {
             const X = x + w / 2 + (a ? (s * w) / 2 : j),
               Z = z + d / 2 + (a ? j : (s * d) / 2)
             if (p.ground.busy(X, Z, 1.1) || Math.abs(j) < 3) continue
-            p.box(X, 1.24, Z, 4, 2.5, 0.76, '#c6a174', a)
+            p.box(X, 1.24, Z, 4, 2.5, 0.76, '#b99a71', a, 'rammed')
             p.block(X, Z, 4, 0.76, a)
             p.box(X, 2.56, Z, 4, 0.29, 1.04, '#77715b', a)
           }
@@ -245,7 +315,7 @@ function suburbs(p: Pen) {
   }
 }
 export function buildCity(p: Pen) {
-  p.box(0, -1.5, 0, 2600, 3, 2600, p.palette.earth)
+  p.box(0, -1.5, 0, 4000, 3, 4000, p.palette.earth, 0, 'turf')
   for (const s of p.city.sites) {
     const seed = parseInt(revision([p.city.seed, s.id]), 36)
     p.random(seed, () => sight(p, s))
@@ -256,6 +326,8 @@ export function buildCity(p: Pen) {
   walls(p)
   p.infill = true
   suburbs(p)
+  shore(p)
+  groves(p)
   p.infill = false
   p.finish()
 }

@@ -20,11 +20,15 @@ p.on('console', (m) => {
   if (m.type() === 'error') failures.push(m.text().slice(0, 200))
 })
 p.setDefaultTimeout(15500)
-const click = (key) =>
-  p
-    .locator('[data-action="' + key + '"]:visible')
-    .last()
-    .click()
+const click = async (key) => {
+  const target = p.locator('[data-action="' + key + '"]:visible').last()
+  if (!(await target.count())) await p.locator('#quick [data-action="menu"]').click()
+  await target.click()
+}
+const selectCity = async (id) => {
+  await p.locator('#quick [data-action="menu"]').click()
+  await p.locator('#cities [data-city="' + id + '"]').click()
+}
 const shot = (name) => p.screenshot({ path: out + name + '.jpg', quality: 88 })
 const until = async (z) =>
   p.waitForFunction((z) => window.v.camera.position.z <= z, z, { timeout: 27000 })
@@ -41,7 +45,7 @@ const stats = () =>
   })
 try {
   await p.goto(root)
-  await p.waitForFunction(() => window.v?.pen)
+  await p.waitForFunction(() => window.v?.pen && document.querySelector('#loading').hidden)
   await p.mouse.move(600, 355)
   await p.mouse.down()
   await p.mouse.move(770, 400, { steps: 9 })
@@ -62,7 +66,7 @@ try {
     ['linan', 34, -28, 1.8],
     ['beijing', -79, -94, 8],
   ]) {
-    await p.locator('[data-city="' + id + '"]').click()
+    await selectCity(id)
     await click('walk')
     await p.keyboard.down('Shift')
     await p.keyboard.down('w')
@@ -79,10 +83,12 @@ try {
     await click('walk')
     await p.waitForFunction(() => !window.nav.animation)
   }
+  await selectCity('beijing')
+  await p.waitForTimeout(400)
   const baseline = await stats()
   for (let i = 0; i < 2; i++)
     for (const id of ['changan', 'linan', 'bianjing', 'beijing']) {
-      await p.locator('[data-city="' + id + '"]').click()
+      await selectCity(id)
       await p.waitForTimeout(180)
     }
   const after = await stats()

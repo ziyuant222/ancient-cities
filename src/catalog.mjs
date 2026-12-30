@@ -21,6 +21,29 @@ export const kinds = {
   watergate: '水门',
   causeway: '堤桥',
 }
+// Keep finish choices narrow. Pitched roofs use a specific site's numbered reference.
+export const roofMaterials = {
+  grey: '灰陶瓦',
+  greyGreen: '灰黑瓦 · 绿琉璃剪边',
+  blackGreen: '黑琉璃瓦 · 绿琉璃剪边',
+  yellow: '黄琉璃瓦',
+  blue: '蓝琉璃瓦',
+  green: '绿琉璃瓦',
+}
+export const canCover = (kind) =>
+  [
+    'palace',
+    'hall',
+    'courtgate',
+    'gate',
+    'tower',
+    'pavilion',
+    'circle',
+    'temple',
+    'garden',
+    'watergate',
+    'pagoda',
+  ].includes(kind)
 export const themes = { tang: '里坊城郭', song: '汴水市街', lake: '江南湖山', capital: '宫城中轴' }
 export const basis = ['考古', '文献', '研究', '遗存']
 export const coords = [-478, 478]
@@ -36,10 +59,10 @@ export const kindsOfZones = [
   'plaza',
 ]
 export function levelsOf(kind) {
-  return { iron: 13, brick: 7, pagoda: 5, tower: 3, gate: 2, hall: 2 }[kind]
+  return { iron: 13, brick: 7, pagoda: 5, tower: 3, gate: 2, hall: 2, palace: 2 }[kind]
 }
 export function baysOf(kind) {
-  return { hall: 9, courtgate: 9, palace: 9, temple: 5, tower: 5, gate: 7 }[kind]
+  return { hall: 9, courtgate: 9, palace: 9, garden: 5, temple: 5, tower: 5, gate: 7 }[kind]
 }
 // Width/depth of the reserved lot, in scene units. These are not field measurements.
 export const lots = {

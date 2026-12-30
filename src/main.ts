@@ -17,7 +17,8 @@ import {
   errorText,
   type SymbolName,
 } from './ui/base'
-import { atlas } from './ui/map'
+import { Instruments, setMenu, horseIcon, modeIcon } from './ui/hud'
+import './hud.css'
 import { openAtlas, showPanel, about, help } from './ui/articles'
 import { Editor } from './ui/editor'
 import { mapFocus } from './ui/layout'
@@ -27,7 +28,7 @@ const canvas = $<HTMLCanvasElement>('#world'),
 const query = new URLSearchParams(location.search)
 let city = cities.find((c) => c.id === query.get('city')) ?? cities[0]
 let current: Site | undefined
-let showLabels = true
+let showLabels = false
 let detailed = query.get('view') !== 'landmarks'
 let draft: Proposal | undefined
 let lastPublished = city
@@ -35,7 +36,7 @@ let tour: { index: number; swap: number; paused: boolean; remaining: number } | 
 let v: Viewer
 let nav: Navigation
 let last = 0,
-  dark = false,
+  dark = query.get('light') === 'night',
   lastLabel = 0
 let pins: { el: HTMLElement; s: Site; pos: Vector3 }[] = []
 const panel = $('#panel')
@@ -48,6 +49,8 @@ function urlFor(c: City, s?: Site) {
   u.searchParams.set('city', c.id)
   if (!detailed) u.searchParams.set('view', 'landmarks')
   if (s) u.searchParams.set('site', s.id)
+  else if (nav?.mode === 'horse' || nav?.mode === 'walk') u.searchParams.set('mode', nav.mode)
+  if (dark) u.searchParams.set('light', 'night')
   return u
 }
 function showTitle() {
@@ -67,7 +70,7 @@ function pinsForCity() {
 function project() {
   const w = canvas.clientWidth,
     h = canvas.clientHeight,
-    show = showLabels && !tour && nav.mode !== 'walk'
+    show = showLabels && !quiet && !tour && pause.hidden
   $('#labels').hidden = !show
   if (show) {
     const occupied: number[][] = []
@@ -100,11 +103,7 @@ function project() {
       }
     }
   }
-  const [x, z, , , angle] = v.pose
-  const fov = document.getElementById('fov')
-  if (fov) fov.setAttribute('transform', `translate(${x} ${z}) rotate(${-angle})`)
-  const compass = $<HTMLElement>('.compass svg')
-  compass.style.transform = 'rotate(' + angle + 'deg)'
+  if (!quiet && pause.hidden) hud.update(nav, city, v.pose, dark, performance.now())
 }
 function isMobile() {
   return innerWidth <= 760
@@ -128,7 +127,8 @@ function offset() {
   else v.camera.setViewOffset(w, h, 0, h * 0.207, w, h)
 }
 function openPanel(s?: Site) {
-  if (nav.mode === 'walk') nav.leaveWalk()
+  clean(false)
+  if (nav.mode !== 'vista') nav.leaveWalk()
   stopTour()
   current = s
   showPanel(city, s)
@@ -166,24 +166,112 @@ function visit(i: number) {
   dock()
   showTitle()
 }
+const hud = new Instruments()
+const pause = $('#pause')
+let quiet = false
+let restful = 0
+function clean(on: boolean) {
+  quiet = on
+  stage.classList.toggle('quietView', on)
+  if (on) {
+    closePanel()
+    stopTour()
+  }
+}
+function menu(open: boolean) {
+  pause.hidden = !open
+  stage.classList.toggle('paused', open)
+  if (open) {
+    clean(false)
+    nav.clearKeys()
+    tool(
+      'full',
+      document.fullscreenElement ? 'shrink' : 'expand',
+      document.fullscreenElement ? '退出全屏' : '全屏游览',
+    )
+    tool('pin', showLabels ? 'pin' : 'unpin', showLabels ? '关闭标注' : '地标标注')
+    tool('walk', 'walk', nav.mode === 'walk' ? '退出步行' : '步行')
+    for (const b of pause.querySelectorAll<HTMLButtonElement>('#view-tools button'))
+      b.setAttribute('aria-pressed', String(b.dataset.action === nav.mode))
+    $('#camp [data-action=menu]').focus({ preventScroll: true })
+  } else canvas.focus({ preventScroll: true })
+}
 function dock() {
-  const walk = nav.mode === 'walk'
+  const walk = nav.mode === 'walk',
+    mounted = nav.mounted,
+    air = nav.mode === 'bird'
   stage.classList.toggle('walking', walk)
   stage.classList.toggle('touring', !!tour)
-  $('#walkHint').hidden = !walk
-  $('#joystick').hidden = !walk
+  stage.dataset.mode = nav.mode
+  stage.classList.toggle('mounted', mounted)
+  $('#joystick').hidden = !walk && !mounted
   const item = (id: string, glyph: SymbolName, title: string) =>
     `<button data-action="${id}">${icon(glyph, 19)}<span>${title}</span></button>`
   $('#dock').innerHTML = tour
     ? `<div id="tour-text"><small>${String(tour.index + 1).padStart(2, '0')} / ${city.sites.length}　${esc(city.name)}</small><button data-go="${current!.id}">${esc(current!.name)} ${icon('next', 17)}</button><p>${esc(current!.text)}</p></div>
- <div class="dockline">${item('prev', 'prev', '上一处')}${item('pause', tour.paused ? 'play' : 'pause', tour.paused ? '继续' : '暂停')}${item('next', 'next', '下一处')}${item('stop', 'x', '结束')}</div>`
+   <div class="dockline">${item('prev', 'prev', '上一处')}${item('pause', tour.paused ? 'play' : 'pause', tour.paused ? '继续' : '暂停')}${item('next', 'next', '下一处')}${item('stop', 'x', '结束')}</div>`
+    : mounted
+      ? `<div class="instruments">
+   <div class="gait">${modeIcon(air)} ${air ? '飞鸟' : '骑马'}<span id="aux"></span></div>
+   <div class="motion"><b id="speed">0</b><span>km/h</span></div>
+   <button class="swap" data-action="switch" title="切换视角 (F)"><kbd>F</kbd>${modeIcon(!air)}${air ? '切换骑马' : '切换飞鸟'}</button></div>`
+      : `<div class="dockline">${walk ? item('walk', 'x', '退出步行') : ''}<button data-action="horse">${horseIcon}骑马</button><button data-action="bird">${icon('bird', 21)}飞鸟</button></div>`
+  const hint = (keys: string, action: string) =>
+    `<span>${keys
+      .split(' ')
+      .map((k) => `<kbd>${k}</kbd>`)
+      .join('')}${action}</span>`
+  $('#walkHint').innerHTML = mounted
+    ? hint('W S', '进退') +
+      hint('A D', '转向') +
+      (air ? hint('Q E', '降升') : '') +
+      hint('Shift', '加速')
     : walk
-      ? `<div class="dockline">${item('atlas', 'map', '城图')}${item('walk', 'x', '退出步行')}</div>`
-      : `<div class="dockline">${item('list', 'book', '地标册')}${item('atlas', 'map', '城图')}${item('walk', 'walk', '步行')}${item('tour', 'play', '导览')}</div>`
+      ? hint('W A S D', '步行') + hint('Shift', '加速')
+      : tour
+        ? ''
+        : '拖动旋转　滚轮缩放　右键平移'
+  $('#walkHint').hidden = !!tour
+  restful = performance.now() + 7800
+  stage.classList.remove('still')
+}
+function ride(mode: 'horse' | 'bird', home = false) {
+  const arrived = !!current && !nav.mounted
+  closePanel()
+  stopTour()
+  if (!detailed) {
+    detailed = true
+    v.setDetail(true)
+    tool('layers', 'layers', '复原图层')
+  }
+  const origin = arrived && !home ? current : undefined
+  if (!home && nav.mode === mode && !arrived) return
+  const recommended = !home && nav.mode === 'bird' && nav.travel.flyingHome && mode === 'horse'
+  current = undefined
+  nav.go(mode, origin, home || recommended, home || arrived)
+  showTitle()
+}
+function saveShot() {
+  v.shadows()
+  v.draw(performance.now())
+  canvas.toBlob((blob) => {
+    if (!blob) {
+      status('保存失败，请再试一次')
+      return
+    }
+    const a = document.createElement('a'),
+      url = URL.createObjectURL(blob)
+    a.href = url
+    a.download = `城阙志-${city.name}-${nav.mode}-${Date.now()}.png`
+    a.click()
+    setTimeout(() => URL.revokeObjectURL(url), 30000)
+    status('已导出不含 HUD 的画面')
+  })
 }
 function showCity(c: City, site?: string) {
   closePanel()
   stopTour()
+  const preferred = nav.mode === 'horse' ? 'horse' : 'bird'
   nav.leaveWalk(false)
   nav.clearKeys()
   nav.animation = undefined
@@ -195,12 +283,9 @@ function showCity(c: City, site?: string) {
   header(cities, city, draft)
   pinsForCity()
   dock()
-  $('#caption').innerHTML =
-    `<div class="chapter"><span>${esc(city.era)}</span>${esc(city.period.replace(/^(唐代|北宋|南宋|明清格局) · /, ''))}</div>
- <h1>${esc(city.name)}</h1>
- <button data-action="list" aria-label="阅读${esc(city.name)}城志">${esc(city.summary)} ${icon('right', 17)}</button>`
-  $('#atlas').innerHTML = atlas(city, 'mini') + `<span>城图 ${icon('expand', 11)}</span>`
+  hud.setCity(city)
   if (current) openPanel(current)
+  else if (!draft && detailed) ride(preferred, true)
   if (!v.renderer.domElement.isConnected) return
   showTitle()
 }
@@ -233,6 +318,11 @@ function discard() {
   showCity(lastPublished)
 }
 function action(key: string) {
+  if (key === 'menu') {
+    menu(pause.hidden)
+    return
+  }
+  if (!pause.hidden) menu(false)
   if (editor.action(key)) return
   if (key === 'close') {
     if (modal.open) modal.close()
@@ -240,6 +330,40 @@ function action(key: string) {
     return
   }
   switch (key) {
+    case 'switch':
+      ride(nav.mode === 'bird' ? 'horse' : 'bird')
+      break
+    case 'horse':
+    case 'bird':
+      ride(key)
+      break
+    case 'orbit': {
+      closePanel()
+      stopTour()
+      const profile = v.pen.city.home
+      if (nav.mounted) {
+        const t = nav.travel
+        const d = nav.mode === 'bird' ? Math.max(64, t.y * 1.59) : 47
+        const pose: Pose = [
+          t.x - d * Math.sin(t.yaw) * 0.78,
+          t.z - d * Math.cos(t.yaw) * 0.78,
+          5,
+          d,
+          (t.yaw * 180) / Math.PI,
+          21,
+        ]
+        nav.fly(pose, 780, false)
+      } else nav.fly(profile, 780)
+      current = undefined
+      showTitle()
+      break
+    }
+    case 'hud':
+      clean(!quiet)
+      break
+    case 'photo':
+      saveShot()
+      break
     case 'layers': {
       openModal(
         head('复原说明', '切换图层') +
@@ -265,6 +389,7 @@ function action(key: string) {
     case 'landmarks': {
       modal.close()
       detailed = key === 'scene'
+      if (!detailed && nav.mode !== 'vista') nav.fly(city.home, 540)
       v.setDetail(detailed)
       tool('layers', detailed ? 'layers' : 'place', detailed ? '切换图层' : '地标复原 · 切换图层')
       showTitle()
@@ -293,12 +418,16 @@ function action(key: string) {
       stopTour()
       closePanel()
       current = undefined
+      if (nav.mounted) ride(nav.mode === 'horse' ? 'horse' : 'bird', true)
+      else nav.fly(city.home)
       showTitle()
-      nav.fly(city.home)
       break
     case 'north':
       nav.interrupt()
-      nav.fly([...v.pose.slice(0, 4), 0, v.pose[5]] as Pose, 585, false)
+      if (nav.mounted) {
+        nav.travel.yaw = 0
+        nav.travel.flyingHome = false
+      } else nav.fly([...v.pose.slice(0, 4), 0, v.pose[5]] as Pose, 585, false)
       break
     case 'in':
     case 'out':
@@ -313,6 +442,7 @@ function action(key: string) {
       break
     case 'night':
       dark = !dark
+      showTitle()
       stage.classList.toggle('dark', dark)
       tool('night', dark ? 'sun' : 'moon', dark ? '日景' : '掌灯')
       break
@@ -325,7 +455,7 @@ function action(key: string) {
       break
     case 'pin':
       showLabels = !showLabels
-      tool('pin', showLabels ? 'pin' : 'unpin', showLabels ? '隐藏地标名' : '显示地标名')
+      tool('pin', showLabels ? 'pin' : 'unpin', showLabels ? '关闭标注' : '地标标注')
       break
     case 'atlas':
       openAtlas(city)
@@ -397,26 +527,34 @@ function tool(action: string, glyph: SymbolName, label: string) {
   const el = $<HTMLButtonElement>('[data-action="' + action + '"]')
   el.title = label
   el.setAttribute('aria-label', label)
-  el.innerHTML = icon(glyph, 19)
+  el.innerHTML = icon(glyph, 20) + (el.closest('#view-tools') ? label : '')
 }
 function events() {
+  setMenu()
   document
     .querySelectorAll<HTMLElement>('[data-icon]')
     .forEach((el) => (el.innerHTML = icon(el.dataset.icon as SymbolName, 19)))
   nav.onMode = dock
+  nav.onNoGround = () => status('附近没有找到可通行的地面，请换个地点再试')
   nav.onPick = (id) => openPanel(city.sites.find((s) => s.id === id))
   nav.onInput = () => {
+    stage.classList.add('still')
+    restful = 0
     if (tour && !tour.paused) pauseTour()
   }
   document.addEventListener('click', (ev) => {
     const el = (ev.target as Element).closest<HTMLElement>('[data-action],[data-go],[data-city]')
-    if (!el) return
+    if (!el) {
+      if (ev.target === pause) menu(false)
+      return
+    }
     if (el.dataset.action) action(el.dataset.action)
     else if (el.dataset.go) {
       modal.close()
       nav.onPick(el.dataset.go)
     } else if (el.dataset.city && !draft) {
       modal.close()
+      if (!pause.hidden) menu(false)
       showCity(cities.find((c) => c.id === el.dataset.city)!)
     }
   })
@@ -432,11 +570,25 @@ function events() {
       modal.close()
   })
   document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && !modal.open) {
-      if (!panel.hidden) closePanel()
+    if (
+      e.ctrlKey ||
+      e.altKey ||
+      e.metaKey ||
+      e.repeat ||
+      modal.open ||
+      (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
+    )
+      return
+    if (e.key === 'Escape') {
+      if (!pause.hidden) menu(false)
+      else if (quiet) clean(false)
+      else if (!panel.hidden) closePanel()
       else if (tour) stopTour()
       else if (nav.mode === 'walk') nav.leaveWalk()
-    } else if (
+      else menu(true)
+      return
+    }
+    if (
       (e.key === 'Enter' || e.key === ' ') &&
       e.target instanceof SVGElement &&
       e.target.dataset.go
@@ -444,7 +596,55 @@ function events() {
       e.preventDefault()
       modal.close()
       nav.onPick(e.target.dataset.go)
+      return
     }
+    if (!draft && /^Digit[1-4]$/.test(e.code)) {
+      const c = cities[Number(e.code.slice(-1)) - 1]
+      if (c) {
+        if (!pause.hidden) menu(false)
+        showCity(c)
+      }
+      return
+    }
+    if (!pause.hidden) return
+    const commands: Record<string, string> = {
+      KeyM: 'atlas',
+      KeyL: 'list',
+      KeyT: 'tour',
+      KeyV: 'orbit',
+      KeyF: 'switch',
+      KeyH: 'hud',
+      KeyN: 'night',
+      KeyR: 'home',
+      KeyP: 'photo',
+      KeyI: 'pin',
+    }
+    if (commands[e.code]) {
+      e.preventDefault()
+      action(commands[e.code])
+    }
+  })
+  pause.addEventListener('pointerdown', (e) => {
+    if (e.target === pause) e.preventDefault()
+  })
+  $('#world').addEventListener('dblclick', () => {
+    if (quiet) clean(false)
+  })
+  for (const btn of document.querySelectorAll<HTMLElement>('[data-hold]')) {
+    const key = btn.dataset.hold!
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      btn.setPointerCapture(e.pointerId)
+      nav.held.add(key)
+    })
+    btn.addEventListener('lostpointercapture', () => nav.held.delete(key))
+  }
+  let tap = 0
+  canvas.addEventListener('pointerup', (e) => {
+    if (!quiet || e.pointerType !== 'touch') return
+    const now = performance.now()
+    if (now - tap < 410) clean(false)
+    tap = now
   })
   window.addEventListener('resize', () => {
     v.resize()
@@ -464,6 +664,7 @@ function events() {
       y = e.clientY - box.top - box.height / 2,
       r = Math.max(34, Math.hypot(x, y))
     nav.joystick = [x / r, -y / r]
+    nav.onInput()
     ;(stick.firstElementChild as HTMLElement).style.transform =
       'translate(' + (x / r) * 32 + 'px,' + (y / r) * 32 + 'px)'
   }
@@ -482,19 +683,23 @@ function events() {
 function frame(now: number) {
   const dt = Math.min(0.07, (now - last) / 1000)
   last = now
-  if (!modal.open) {
+  if (!modal.open && pause.hidden) {
     if (tour && !tour.paused && now > tour.swap) visit(tour.index + 1)
     nav.update(now, dt)
   } else {
     if (tour && !tour.paused) tour.swap += dt * 1000
     nav.clearKeys()
   }
+  if (restful && now > restful) {
+    stage.classList.add('still')
+    restful = 0
+  }
   if (now - lastLabel > 23) {
     project()
     lastLabel = now
   }
-  v.lighting(dark ? 1 : 0, dt)
-  v.draw(now)
+  v.lighting(dark ? 1 : 0, reduce.matches ? 1 : dt)
+  if (pause.hidden && !modal.open) v.draw(now)
   requestAnimationFrame(frame)
 }
 try {
@@ -503,7 +708,16 @@ try {
   events()
   showCity(city, query.get('site') ?? undefined)
   if (!detailed) tool('layers', 'place', '地标复原 · 切换图层')
-  if (query.get('walk') === '1') action('walk')
+  if (query.get('mode') === 'horse') ride('horse', !current)
+  if (query.get('mode') === 'bird' && current) ride('bird')
+  if (query.get('walk') === '1' || query.get('mode') === 'walk') action('walk')
+  if (query.get('mode') === 'vista' && nav.mounted) nav.fly(city.home, 0)
+  if (dark) {
+    v.lighting(1, 1)
+    stage.classList.add('dark')
+    tool('night', 'sun', '日景')
+  }
+  if (query.get('hud') === '0') clean(true)
   if (query.has('contribute'))
     editor.open(city, current, query.get('contribute') === 'new' ? 'new' : undefined)
   if (import.meta.env.DEV) Object.assign(window, { v, cs: cities, nav })
@@ -515,9 +729,15 @@ try {
     v.shadows()
     status('画面已恢复')
   })
-  requestAnimationFrame((t) => {
-    frame(t)
-    $('#loading').hidden = true
+  void Promise.race([
+    v.textures.pending(),
+    new Promise((resolve) => setTimeout(resolve, 9000)),
+  ]).then(() => {
+    requestAnimationFrame((t) => {
+      if (modal.open) v.draw(t)
+      frame(t)
+      $('#loading').hidden = true
+    })
   })
 } catch (err) {
   console.error(err)

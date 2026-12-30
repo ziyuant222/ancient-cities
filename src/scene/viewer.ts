@@ -1,6 +1,9 @@
 import * as T from 'three'
+import { Textures } from './surfaces'
 import type { City, Pose } from '../types'
-import { sky, hills, water } from './horizon'
+import { Atmosphere } from './weather'
+import { Film } from './film'
+import { hills, water } from './horizon'
 import { lightState, Pen } from './pen'
 import { Activity } from './activity'
 import { buildCity } from './city'
@@ -10,11 +13,13 @@ export class Viewer {
   scene = new T.Scene()
   camera = new T.PerspectiveCamera(45, 1, 0.45, 4000)
   renderer: T.WebGLRenderer
+  textures: Textures
   pen!: Pen
   activity!: Activity
   private still = matchMedia('(prefers-reduced-motion: reduce)')
   lights = lightState()
-  sky = sky(this.lights)
+  atmosphere: Atmosphere
+  film: Film
   mountains?: T.Group
   river?: ReturnType<typeof water>
   sun = new T.DirectionalLight(0xffdfac, 3.11)
@@ -31,15 +36,19 @@ export class Viewer {
       powerPreference: 'high-performance',
     })
     const renderer = this.renderer
+    this.textures = new Textures(renderer)
+    this.atmosphere = new Atmosphere(this.lights, this.textures)
+    this.film = new Film(renderer, this.lights, this.low)
+    renderer.info.autoReset = false
     renderer.shadowMap.enabled = true
     renderer.shadowMap.autoUpdate = false
     renderer.shadowMap.type = T.PCFShadowMap
     this.sun.castShadow = true
-    this.sun.shadow.mapSize.setScalar(this.low ? 1024 : 2048)
-    this.sun.shadow.normalBias = 0.124
-    this.sun.shadow.bias = -0.00028
-    this.sun.shadow.radius = 2.16
-    this.scene.add(this.sun, this.sun.target, this.hemi, this.sky)
+    this.sun.shadow.mapSize.setScalar(this.low ? 1536 : 3072)
+    this.sun.shadow.normalBias = 0.074
+    this.sun.shadow.bias = -0.000076
+    this.sun.shadow.radius = 1.46
+    this.scene.add(this.sun, this.sun.target, this.hemi, this.atmosphere.mesh)
     this.scene.fog = this.fog
     this.resize()
   }
@@ -64,7 +73,10 @@ export class Viewer {
       this.river.geometry.dispose()
       this.river.dispose()
     }
-    this.pen = new Pen(city, this.lights)
+    this.film.lanterns.value = null
+    this.atmosphere.set(city.theme)
+    this.atmosphere.light(this.sun, this.hemi, this.fog)
+    this.pen = new Pen(city, this.lights, this.textures)
     buildCity(this.pen)
     this.activity = new Activity(this.pen)
     this.scene.add(this.activity.group)
@@ -92,12 +104,12 @@ export class Viewer {
     this.camera.lookAt(x, y, z)
     this.camera.updateMatrixWorld()
     this.pen.showNearby(this.camera)
-    this.fog.density = 0.00246 / (1 + Math.max(r - 180, 0) / 355)
+    this.fog.density = this.atmosphere.state.haze / (1 + Math.max(r - 180, 0) / 355)
   }
   shadows() {
     const [x, z, , distance] = this.pose
     const r = Math.min(585, Math.max(65, distance * 0.87))
-    this.sun.position.set(x - 350, 485, z + 295)
+    this.sun.position.set(x, 0, z).addScaledVector(this.lights.sun.value, 735)
     this.sun.target.position.set(x, 0, z)
     Object.assign(this.sun.shadow.camera, {
       left: -r,
@@ -115,18 +127,15 @@ export class Viewer {
     if (last === night) return
     const k = (this.lights.night.value =
       last < night ? Math.min(night, last + dt * 1.14) : Math.max(night, last - dt * 1.14))
-    this.hemi.color.setHex(0xd8ebf6).lerp(new T.Color(0x6c91c6), k)
-    this.hemi.groundColor.setHex(0xf2c291).lerp(new T.Color(0x694744), k)
-    this.hemi.intensity = 1.49 - 0.52 * k
-    this.sun.color.setHex(0xffdfac).lerp(new T.Color(0x97b8ee), k)
-    this.sun.intensity = 3.11 - 2.51 * k
-    this.fog.color.set('#f8e9ce').lerp(new T.Color('#243557'), k)
+    this.atmosphere.light(this.sun, this.hemi, this.fog)
+    this.shadows()
   }
   resize() {
     const w = this.canvas.clientWidth || innerWidth,
       h = this.canvas.clientHeight || innerHeight
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, Math.sqrt(3100000 / (w * h))))
     this.renderer.setSize(w, h, false)
+    this.film.resize()
     this.previousNight = -1
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
@@ -138,17 +147,21 @@ export class Viewer {
   draw(now: number) {
     const still = this.still.matches
     const changed =
+      this.textures.changed ||
       this.renderer.shadowMap.needsUpdate ||
       this.previousNight !== this.lights.night.value ||
       !this.previousView.equals(this.camera.matrixWorldInverse) ||
       !this.previousProjection.equals(this.camera.projectionMatrix)
     if (!changed && (still || now - this.lastTime < (this.low ? 40 : 31))) return
+    this.textures.changed = false
     this.lastTime = now
     this.previousNight = this.lights.night.value
     this.previousView.copy(this.camera.matrixWorldInverse)
     this.previousProjection.copy(this.camera.projectionMatrix)
     this.lights.seconds.value = still ? 0 : now * 0.001
     if (this.activity.group.visible) this.activity.update(now * 0.001, this.camera, this.low, still)
-    this.renderer.render(this.scene, this.camera)
+    if (this.lights.night.value > 0.0001)
+      this.film.lanterns.value = this.pen.lanterns.field(this.pen.infillGroup.visible)
+    this.film.draw(this.scene, this.camera)
   }
 }

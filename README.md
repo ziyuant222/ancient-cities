@@ -1,8 +1,10 @@
 # 城阙志 · Ancient Cities
 
-[在线游城](https://ziyuant222.github.io/ancient-cities/) · [史料城图](https://ziyuant222.github.io/ancient-cities/?view=evidence) · [新建城市](https://ziyuant222.github.io/ancient-cities/?contribute=new) · [如何贡献](CONTRIBUTING.md) · [提供考据线索](https://github.com/ziyuant222/ancient-cities/issues/new/choose) · [数据规范](docs/data.md) · [下载目录](https://ziyuant222.github.io/ancient-cities/data/index.json)
+[飞越长安](https://ziyuant222.github.io/ancient-cities/?city=changan) · [策马过虹桥](https://ziyuant222.github.io/ancient-cities/?city=bianjing&mode=horse) · [夜游临安御街](https://ziyuant222.github.io/ancient-cities/?city=linan&mode=horse&light=night) · [北京宫城](https://ziyuant222.github.io/ancient-cities/?city=beijing) · [史料城图](https://ziyuant222.github.io/ancient-cities/?view=evidence) · [新建城市](https://ziyuant222.github.io/ancient-cities/?contribute=new) · [如何贡献](CONTRIBUTING.md) · [提供考据线索](https://github.com/ziyuant222/ancient-cities/issues/new/choose) · [数据规范](docs/data.md) · [下载目录](https://ziyuant222.github.io/ancient-cities/data/index.json)
 
-一起复原中国古代城市。沿着唐长安的中轴走向含元殿，过汴京虹桥看河岸街市，去西湖边找雷峰塔，再回到北京宫城。点击地标，查阅每个判断的出处和模型中仍有疑问的部分。
+在四座古城里，跟随白鹤掠过屋脊，按 **F** 换到马背上。走近含元殿的龙尾道，过汴京虹桥看沿河铺面，等御街点灯，抬头看太和殿的额枋。点开附近的地标，可以查到哪些细节有据可依，哪些仍待考订。
+
+[四城实机演示 · 33 秒](https://ziyuant222.github.io/ancient-cities/tour.mp4)　按每秒 24 帧从游览场景取样剪接，保留 HUD，静音。游城时不会自动下载这段视频。
 
 | [唐长安 · 含元殿](https://ziyuant222.github.io/ancient-cities/?city=changan) | [北宋汴京 · 虹桥](https://ziyuant222.github.io/ancient-cities/?city=bianjing) |
 | --- | --- |
@@ -17,13 +19,31 @@
 | [南宋临安](https://ziyuant222.github.io/ancient-cities/?city=linan) | 雷峰塔、苏堤、临安御街 | 7 | [linan.json](cities/linan.json) |
 | [明清北京](https://ziyuant222.github.io/ancient-cities/?city=beijing) | 太和门、内外金水桥、钟鼓楼与外城中轴 | 11 | [beijing.json](cities/beijing.json) |
 
-**复原边界**　首版收录 34 处地标及 45 条依据。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、行人、仪卫、舟船和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
+**复原边界**　四城收录 34 处地标、72 条判断和 49 个不同的来源链接。12 处地标将屋面用材关联到具体依据，详见[复原用材与形制](docs/materials.md)。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、行人、仪卫、舟船和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
 
 ## 怎么逛
 
-拖动转动视角，右键或 Shift 拖动平移，滚轮和双指缩放。用城图鸟瞰或从地标册跳转到一处建筑。选择步行，用 WASD、方向键或手机摇杆移动，拖动环顾。选择导览自动依次游览。点月亮切到夜景。
+| 借白鹤的视角看汴河暮色 | 骑马夜游临安御街 |
+| --- | --- |
+| [![汴京夜色](docs/images/bianjing-night.jpg)](https://ziyuant222.github.io/ancient-cities/?city=bianjing&light=night) | [![临安骑行](docs/images/linan-night-ride.jpg)](https://ziyuant222.github.io/ancient-cities/?city=linan&mode=horse&light=night) |
+| 沿西侧龙尾道登上含元殿台基 | 从三层台基前看清代太和殿 |
+| [![长安近景](docs/images/changan-horse.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=horse) | [![北京近景](docs/images/beijing-horse.jpg)](https://ziyuant222.github.io/ancient-cities/?city=beijing&mode=horse) |
 
-用右侧图层按钮在「街市演绎」「地标复原」之间切换。打开[史料城图](https://ziyuant222.github.io/ancient-cities/?view=evidence&city=changan)按考古、文献、遗存或研究检索。二维入口不依赖 WebGL，同样支持共建。
+默认从空中入城。直接按 `F` 会从该城推荐的骑行起点出发。飞行途中按 `F` 会在附近找一处可通行的落点，骑行时按 `F` 原地起飞。经过水面、屋脊和树冠时，镜头会随高度调整。方向、附近地标、局部地图、速度和高度显示在画面边缘，数值按场景估算。
+
+| 操作 | 键鼠 |
+| --- | --- |
+| 进退、转向、加速 | `W S`、`A D`、按住 `Shift`。拖动画面看向别处 |
+| 飞鸟降、升 | `Q`、`E` 或滚轮 |
+| 切城、回起点 | `1` 至 `4`、`R` |
+| 城图、地标册、地标标注 | `M`、`L`、`I` |
+| 昼夜、自动导览、环绕观察 | `N`、`T`、`V` |
+| 隐藏或恢复 HUD、保存无 HUD 的 PNG | `H`、`P` |
+| 关闭当前面板或打开菜单 | `Esc` |
+
+触屏可用左下摇杆进退、转向，手指拖动画面环顾，按住右侧箭头升降或加速，点右下按钮换视角。双击画面能恢复隐藏的 HUD。点左上角城名或右上菜单切城、步行或参与共建。
+
+从菜单打开「复原图层」可切换街市演绎与地标复原。打开[史料城图](https://ziyuant222.github.io/ancient-cities/?view=evidence&city=changan)按考古、文献、遗存或研究检索。也可以搜索「绿琉璃剪边」等用材，或[查找尚待考订的屋面](https://ziyuant222.github.io/ancient-cities/?view=evidence&city=linan&roof=open)。二维入口不依赖 WebGL，同样支持共建。
 
 ## 开放资料
 
@@ -32,7 +52,7 @@
 
 ## 建一座城，或修一座桥
 
-- **有资料**　从地标点「完善地标」，改说明、补出处、点图选址或调整造型。只有纸质书线索也可以直接发 [Issue](https://github.com/ziyuant222/ancient-cities/issues/new/choose)。
+- **有资料**　从地标点「完善地标」，改说明、补出处、点图选址或调整造型。指定屋面材料时，请同时勾选能直接支持该判断的资料。只有纸质书线索也可以直接发 [Issue](https://github.com/ziyuant222/ancient-cities/issues/new/choose)。
 - **想开一座新城**　打开「参与共建 → 共建一座新城」，填入年代、风貌与第一处有资料的地标。预览后下载提案，或前往 GitHub 提交审核。
 - **想画图**　在网页选择「参与共建 → 编辑城图」。点图绘制道路、街区和水系，拖动圆点可校正位置。可从一份新城草稿继续加地标和编辑布局。
 - **想写代码或批量整理数据**　参阅[贡献指南](CONTRIBUTING.md)。每城一份 JSON，新增文件自动出现在菜单和数据发布目录，不用另建网页。
@@ -59,12 +79,13 @@ npm run dev
 | `npm run check` | 检查全部城市、来源和 TypeScript 类型 |
 | `npm test` | 检查导入、冲突、异常值、提案往返和四城步行路线 |
 | `npm run test:browser` | 开发服务器运行时，用本机 Chrome 验证四城与编辑流程，截图保存在 `.local/browser` |
+| `npm run test:ride` | 开发服务器运行时，实测四城骑行、过桥、登台、起降与飞行转向 |
 | `npm run test:walk` | 开发服务器运行时，实测按键移动、导览自动切换及切换城市后的渲染资源数量 |
 | `npm run review` | 将工作区的城市与 HEAD 对照，按对象列出修改字段及依据数量 |
 | `npm run build` | 执行检查、测试并生成可静态部署的 `dist/` 和 `dist/data/` |
 | `npm run preview` | 本地预览构建产物 |
 
-TypeScript 与 Three.js 将[城市记录](cities)变成可浏览的场景。[建筑模板](src/scene/sights.ts)与[街坊生成](src/scene/city.ts)共用种子和局部坐标。[实例化绘制](src/scene/pen.ts)批量处理梁柱、屋顶、树木和铺面。浏览器和命令行共用[数据校验与提案逻辑](src/validate.mjs)。Pull Request 触发检查，主分支通过构建后自动部署至 GitHub Pages。
+TypeScript 与 Three.js 将[城市记录](cities)变成可浏览的场景。[建筑模板](src/scene/sights.ts)与[街坊生成](src/scene/city.ts)共用种子和局部坐标。[实例化绘制](src/scene/pen.ts)按空间分区批量处理梁柱、屋顶、树木和铺面。[骑行和飞行](src/scene/travel.ts)从同一份建筑几何提取通行范围和高度。[构件用材](src/scene/craft.ts)、[水面与远山](src/scene/horizon.ts)、[灯火](src/scene/lanterns.ts)和[基于深度的光影处理](src/scene/film.ts)都在本地实时运行。浏览器和命令行共用[数据校验与提案逻辑](src/validate.mjs)。Pull Request 触发检查，主分支通过构建后自动部署至 GitHub Pages。
 
 ## 许可
 

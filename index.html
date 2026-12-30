@@ -3,16 +3,16 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#f7f5eb" />
+    <meta name="theme-color" content="#161d20" />
     <title>城阙志 · 开源中国古代城市复原</title>
     <meta
       name="description"
-      content="游唐长安、北宋汴京、南宋临安与明清北京。在三维城市里查看地标与史料，参与考订或一起建造新城。"
+      content="化身白鹤或策马游唐长安、北宋汴京、南宋临安与明清北京。在三维城市里查看地标与史料，参与考订或一起建造新城。"
     />
     <link rel="icon" type="image/svg+xml" href="/seal.svg" />
   </head>
   <body>
-    <header id="nav">
+    <header id="nav" hidden>
       <button id="brand" aria-label="关于城阙志" data-action="about">
         <img src="/seal.svg" alt="" /><span>城阙志</span>
       </button>
@@ -32,61 +32,70 @@
     <main id="stage">
       <canvas
         id="world"
-        aria-label="古城三维场景。拖动旋转，滚轮缩放，按住右键平移。"
+        aria-label="古城三维场景。按 F 在骑马和飞鸟间切换，W 和 S 进退，A 和 D 转向，Q 和 E 降低与升高。按 Esc 打开菜单。"
         tabindex="0"
       ></canvas>
       <div id="dusk"></div>
       <div id="labels"></div>
-      <section id="view-tools" aria-label="视角工具">
-        <button class="compass" data-action="north" title="朝北" aria-label="朝北">
-          <span>北</span
-          ><svg viewBox="0 0 32 32">
-            <path fill="#aa3424" d="M16 0l6 17-6-3-6 3z" />
-            <path fill="#726856" d="M16 32l6-15-6 3-6-3z" />
-          </svg>
+      <section id="hud" aria-label="游览信息">
+        <div id="caption"></div>
+        <button id="bearing" data-action="north" aria-label="朝北" title="朝北">
+          <canvas width="1000" height="116"></canvas>
         </button>
-        <div class="vertical">
-          <button data-action="in" title="放大" aria-label="放大" data-icon="plus"></button
-          ><button data-action="out" title="缩小" aria-label="缩小" data-icon="minus"></button
-          ><button
-            data-action="home"
-            title="复位视角"
-            aria-label="复位视角"
-            data-icon="home"
-          ></button>
-        </div>
-        <div class="vertical">
+        <div id="quick">
+          <button data-action="night" title="掌灯 (N)" aria-label="掌灯" data-icon="moon"></button>
           <button
-            data-action="layers"
-            title="切换图层"
-            aria-label="切换图层"
-            data-icon="layers"
+            data-action="list"
+            title="地标册 (L)"
+            aria-label="地标册"
+            data-icon="book"
           ></button>
           <button
-            data-action="pin"
-            title="隐藏地标名"
-            aria-label="隐藏地标名"
-            data-icon="pin"
-          ></button
-          ><button data-action="night" title="掌灯" aria-label="掌灯" data-icon="moon"></button
-          ><button data-action="full" title="全屏" aria-label="全屏" data-icon="expand"></button
-          ><button
-            data-action="help"
-            title="操作说明"
-            aria-label="操作说明"
-            data-icon="help"
+            data-action="menu"
+            title="菜单与共建 (Esc)"
+            aria-label="打开菜单"
+            data-icon="menu"
           ></button>
         </div>
+        <button id="atlas" data-action="atlas" title="城图 (M)" aria-label="打开城图">
+          <canvas width="384" height="384"></canvas>
+        </button>
+        <div id="nearby"><button id="landmark"></button><span id="locality"></span></div>
+        <div id="dock"></div>
+        <div id="walkHint"></div>
+        <div id="joystick" hidden><div></div></div>
+        <div id="touchPower">
+          <button data-hold="KeyE" aria-label="向上飞" data-icon="rise"></button
+          ><button data-hold="KeyQ" aria-label="向下飞" data-icon="sink"></button
+          ><button data-hold="Boost" aria-label="加速" data-icon="fast"></button>
+        </div>
+        <button
+          id="hide"
+          data-action="hud"
+          title="隐藏游览信息 (H)"
+          aria-label="隐藏游览信息"
+          data-icon="hide"
+        ></button>
       </section>
-      <div id="caption"></div>
-      <div id="dock"></div>
-      <button id="atlas" data-action="atlas" title="打开城图" aria-label="打开城图"></button>
-      <div id="joystick" hidden><div></div></div>
-      <div id="walkHint" hidden>WASD 行走 · 拖动转向 · Shift 加速</div>
+      <div id="pause" hidden>
+        <section id="camp" aria-label="游览菜单">
+          <div class="pausehead">
+            <button data-action="menu" aria-label="继续游览">
+              <i data-icon="prev"></i> 继续游览</button
+            ><button data-action="about">关于城阙志</button>
+          </div>
+          <div id="cityShelf"></div>
+          <section id="view-tools" aria-label="游览工具"></section>
+          <div class="pausefoot">
+            <span>场景经压缩与推演，距离仅供游览参考</span
+            ><button data-action="help">操作说明</button>
+          </div>
+        </section>
+      </div>
       <div id="proposal-bar" hidden></div>
       <aside id="panel" hidden></aside>
       <div id="status" role="status" aria-live="polite" hidden></div>
-      <div id="loading" aria-live="polite"><img src="/seal.svg" alt="" />展开城图…</div>
+      <div id="loading" aria-live="polite"><img src="/seal.svg" alt="" />入城…</div>
     </main>
     <dialog id="modal"></dialog>
     <noscript

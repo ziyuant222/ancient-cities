@@ -1,3 +1,7 @@
+import { Lanterns } from './lanterns'
+import { wearMap } from './land'
+import { Skyline } from './skyline'
+import { roofFinish, cityTile } from './craft'
 import * as T from 'three'
 import type { City, Point } from '../types'
 import type { Shape } from './geometry'
@@ -7,86 +11,24 @@ import { themes, type Palette } from './palette'
 
 type Stamp = { m: T.Matrix4; c: T.Color }
 type Batch = { infill: boolean; shape: Shape; mat: Finish; tier: number; stamps: Stamp[] }
-type Finish = 'clay' | 'tile' | 'lantern' | 'window' | 'dust' | 'stone' | 'shadow'
+import { paint, finishes, lightState, type Textures, type Uniforms, type Finish } from './surfaces'
+export { lightState, type Uniforms }
 type Transform = { x: number; y: number; z: number; a: number; s: number }
 export type LOD = { mesh: T.InstancedMesh; limit: number }
-export const lightState = () => ({ night: { value: 0 }, seconds: { value: 0 } })
-export type Uniforms = ReturnType<typeof lightState>
-function paint(type: Finish, uniforms: Uniforms) {
-  const material = new T.MeshLambertMaterial({ side: type === 'tile' ? T.DoubleSide : T.FrontSide })
-  material.customProgramCacheKey = () => type
-  if (type === 'shadow') {
-    material.transparent = true
-    material.opacity = 0.16
-    material.depthWrite = false
-  }
-  material.onBeforeCompile = (shader) => {
-    shader.uniforms.uNight = uniforms.night
-    shader.vertexShader =
-      'varying vec3 vPlace; varying vec2 vPattern;\n' +
-      shader.vertexShader.replace(
-        '#include <begin_vertex>',
-        `
-    #include <begin_vertex>
-    vPlace=(modelMatrix * instanceMatrix * vec4(position,1.)).xyz;
-    vPattern=uv;`,
-      )
-    shader.fragmentShader =
-      `
-    varying vec3 vPlace; varying vec2 vPattern; uniform float uNight;
-    float hash21(vec2 p){ return fract( 52.982 * fract(.06711056*p.x+.00583715*p.y) );}
-    float gridline(float a){float w=max(.0001,fwidth(a));return (1.-smoothstep(.02,.02+w,abs(fract(a-.5)-.5)))*(1.-smoothstep(.28,.9,w));}
-    ` +
-      shader.fragmentShader
-        .replace(
-          '#include <color_fragment>',
-          `
-    #include <color_fragment>
-    float grain=hash21(gl_FragCoord.xy)-.5;
-    diffuseColor.rgb*=1.+grain*.050;
-    ${
-      type === 'tile'
-        ? `
-      float rows=vPattern.x*56.;
-      float edge=gridline(rows);
-      float ribs=gridline(rows+.40);
-      diffuseColor.rgb*=1.+.22*edge-.23*ribs-.1*gridline(vPattern.y*15.)+.08*vPattern.y;
-     `
-        : ''
-    }
-    ${
-      type === 'dust' || type === 'stone'
-        ? `
-      vec2 p=vPlace.xz*vec2(.88,1.44);
-      p.x+=mod(floor(p.y),2.)*.5;
-      float f=max(gridline(p.x),gridline(p.y));
-      diffuseColor.rgb*=1.-.18*f+.09*(hash21(floor(p))-.5);
-    `
-        : ''
-    }
-    ${type === 'shadow' ? `diffuseColor.a*=1.-smoothstep(.12,.53,length(vPattern-.5));` : ''}
-    `,
-        )
-        .replace(
-          '#include <opaque_fragment>',
-          `
-    ${type === 'lantern' ? 'outgoingLight+=vec3(1.,.24,.018)*(.19+uNight*1.65);' : ''}
-    ${type === 'window' ? 'outgoingLight+=vec3(1.,.41,.08)*(.006+uNight*.85);' : ''}
-    #include <opaque_fragment>`,
-        )
-  }
-  return material
-}
 export class Pen {
   group = new T.Group()
   infillGroup = new T.Group()
   infill = false
   lod: LOD[] = []
+  private clusters: T.InstancedMesh[] = []
+  private wear?: T.DataTexture
   ground: Ground
+  skyline = new Skyline()
+  lanterns = new Lanterns()
   palette: Palette
   rng: () => number
   shapes = makeShapes()
-  materials: Record<Finish, T.MeshLambertMaterial>
+  materials: Record<Finish, T.Material>
   batches = new Map<string, Batch>()
   base: Transform = { x: 0, y: 0, z: 0, a: 0, s: 1 }
   tier = 0
@@ -98,16 +40,15 @@ export class Pen {
   constructor(
     public city: City,
     public uniforms: Uniforms,
+    textures?: Textures,
   ) {
     this.ground = new Ground(city)
+    if (textures) this.wear = wearMap(this.ground)
     this.palette = themes[city.theme]
     this.rng = randomSource(city.seed)
     this.materials = Object.fromEntries(
-      ['clay', 'tile', 'lantern', 'window', 'dust', 'stone', 'shadow'].map((m) => [
-        m,
-        paint(m as Finish, uniforms),
-      ]),
-    ) as Record<Finish, T.MeshLambertMaterial>
+      finishes.map((m) => [m, paint(m, uniforms, textures, this.wear)]),
+    ) as Record<Finish, T.Material>
   }
   rand(a = 0, b = 1) {
     return a + (b - a) * this.rng()
@@ -145,7 +86,7 @@ export class Pen {
       s = this.base.s
     this.ground.collision(X, Z, w * s, d * s, this.base.a + yaw, this.base.y)
   }
-  terrace(w: number, d: number, h: number, round = false) {
+  terrace(w: number, d: number, h: number, round: boolean | 'octagon' = false) {
     const { x, y, z, s, a } = this.base
     this.ground.terraces.push({ x, z, angle: a, width: w * s, len: d * s, top: y + h * s, round })
   }
@@ -169,11 +110,34 @@ export class Pen {
       .makeRotationFromEuler(new T.Euler(rx, angle + this.base.a, rz, 'YXZ'))
       .scale(new T.Vector3(w * s, h * s, d * s))
       .setPosition(X, Y, Z)
+    if (mat === 'tile') {
+      if (color === this.palette.roof) color = cityTile(this.city, this.site)
+      mat = roofFinish(this.city, this.site, color)
+    }
+    if (mat === 'clay') {
+      if (shape === 'trunk') mat = 'bark'
+      else if (color === this.palette.wall) mat = this.city.theme === 'capital' ? 'clay' : 'rammed'
+      else if (color === this.palette.stone) mat = 'rock'
+      else if (color === this.palette.wood) mat = 'timber'
+      else if ([this.palette.red, this.palette.beam, this.palette.gold].includes(color))
+        mat = 'lacquer'
+    }
     this.stamp(shape, mat, color, m, X, Z)
   }
   private stamp(shape: Shape, mat: Finish, color: string, m: T.Matrix4, x: number, z: number) {
-    const tier = this.tier,
-      tile = tier ? Math.floor((x + 90) / 180) + ':' + Math.floor((z + 90) / 180) : 'all'
+    if (mat === 'lantern' || mat === 'window' || mat === 'lattice')
+      this.lanterns.record(m, mat, this.infill)
+    if (!this.tier && mat !== 'shadow')
+      this.skyline.record(
+        m,
+        ['tile', 'glaze', 'rim', 'darkRim'].includes(mat),
+        ['leaves', 'needles', 'trails'].includes(mat),
+      )
+    const tier = this.tier
+    // Partition the expensive, widely scattered batches so each frustum can
+    // reject entire neighbourhoods, including in the water reflection.
+    const cell = shape === 'leaves' || shape === 'trunk' ? 132 : tier ? 180 : 0
+    const tile = cell ? Math.floor(x / cell + 0.5) + ':' + Math.floor(z / cell + 0.5) : 'all'
     const key = (this.infill ? 'infill:' : '') + shape + mat + tier + tile
     if (!this.batches.has(key))
       this.batches.set(key, { infill: this.infill, shape, mat, tier, stamps: [] })
@@ -217,7 +181,20 @@ export class Pen {
       new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir.normalize()),
       new T.Vector3(w, len + 0.015, w),
     )
-    this.stamp(shape, 'clay', color, m, mid.x, mid.z)
+    this.stamp(
+      shape,
+      shape === 'trunk'
+        ? 'bark'
+        : color === this.palette.stone
+          ? 'rock'
+          : color === this.palette.wood
+            ? 'timber'
+            : 'clay',
+      color,
+      m,
+      mid.x,
+      mid.z,
+    )
   }
   shadow(x: number, z: number, w: number, d: number, y = 0.145) {
     this.add('cube', x, y, z, w, 0.001, d, '#382512', 0, 'shadow')
@@ -239,11 +216,17 @@ export class Pen {
       mesh.computeBoundingSphere()
       const parent = infill ? this.infillGroup : this.group
       parent.add(mesh)
-      if (tier > 0) this.lod.push({ mesh, limit: tier === 1 ? 310 : 126 })
+      if (shape === 'leaves' && !tier) this.clusters.push(mesh)
+      if (tier > 0) this.lod.push({ mesh, limit: tier === 1 ? 216 : 86 })
     }
     this.batches.clear()
   }
   showNearby(camera: T.Camera) {
+    for (const mesh of this.clusters) {
+      const s = mesh.boundingSphere!
+      const near = s.center.distanceTo(camera.position) - s.radius < 158
+      mesh.geometry = near ? this.shapes.leaves : this.shapes.remote
+    }
     for (const { mesh, limit } of this.lod) {
       const s = mesh.boundingSphere!
       mesh.visible = s.center.distanceTo(camera.position) < s.radius + limit
@@ -255,6 +238,8 @@ export class Pen {
     })
     for (const g of Object.values(this.shapes)) g.dispose()
     for (const m of Object.values(this.materials)) m.dispose()
+    this.lanterns.dispose()
+    this.wear?.dispose()
     this.group.clear()
   }
 }

@@ -1,12 +1,14 @@
 import { cities } from './cities'
 import type { City, Proposal, Site } from './types'
-import { basis } from './catalog.mjs'
+import { basis, canCover, roofMaterials } from './catalog.mjs'
 import { atlas } from './ui/map'
 import { head, esc, icon, copy, downloadJson, modal, openModal, status, $ } from './ui/base'
 import { about, info } from './ui/articles'
 import { header, proposalBar } from './ui/chrome'
 import { Editor } from './ui/editor'
 import './reader.css'
+
+const openRoof = '屋面待考'
 
 export function reader(fallback: boolean) {
   const q = new URLSearchParams(location.search)
@@ -33,7 +35,7 @@ export function reader(fallback: boolean) {
    <div class="catalog-head">
     <div class="row-title"><h2>查阅依据</h2><button class="text-btn" data-action="download">${icon('download', 16)}城市数据</button></div>
     <label class="find-box">${icon('search', 19)}<input type="search" autocomplete="off" placeholder="搜索本城地标、判断或出处" aria-label="搜索本城史料"></label>
-    <div class="filters">${['', ...basis].map((b) => `<button data-filter="${b}">${b || '全部'}</button>`).join('')}</div>
+    <div class="filters">${['', ...basis, openRoof].map((b) => `<button data-filter="${b}">${b || '全部'}</button>`).join('')}</div>
     <div id="matches" aria-live="polite"></div>
    </div>
    <div id="items"></div>
@@ -52,6 +54,7 @@ export function reader(fallback: boolean) {
     u.search = ''
     u.searchParams.set('city', city.id)
     if (!three) u.searchParams.set('view', 'evidence')
+    if (!three && filter === openRoof) u.searchParams.set('roof', 'open')
     if (current) u.searchParams.set('site', current.id)
     if (walk) u.searchParams.set('walk', '1')
     return u
@@ -91,10 +94,14 @@ export function reader(fallback: boolean) {
     const items: { s: Site; i: number; count: number; sample: string }[] = []
     for (const [i, s] of city.sites.entries()) {
       const match = (v: string) => v.toLowerCase().includes(needle)
-      const siteMatch = match([s.name, s.text, s.uncertain].join(' '))
+      const siteMatch = match(
+        [s.name, s.text, s.uncertain, s.roof ? roofMaterials[s.roof.material] : ''].join(' '),
+      )
+      const pending = filter === openRoof && canCover(s.kind) && !s.roof
       const sources = s.evidence.filter(
         (e) =>
-          (!filter || e.basis === filter) && (siteMatch || match([e.title, e.claim].join(' '))),
+          (!filter || pending || e.basis === filter) &&
+          (siteMatch || match([e.title, e.claim].join(' '))),
       )
       const hidden = sources.length === 0
       const node = $<HTMLElement>('.map-plate [data-go="' + s.id + '"]')
@@ -104,7 +111,11 @@ export function reader(fallback: boolean) {
     for (const b of document.querySelectorAll<HTMLElement>('.filters button'))
       b.setAttribute('aria-pressed', String(b.dataset.filter === filter))
     $('#matches').textContent =
-      `${items.length} 处地标 · ${items.reduce((n, o) => n + o.count, 0)} 条地标依据`
+      filter === openRoof
+        ? items.length
+          ? `${items.length} 处屋面暂用灰瓦示意 · 打开地标可补充依据`
+          : '当前筛选下没有待考屋面'
+        : `${items.length} 处地标 · ${items.reduce((n, o) => n + o.count, 0)} 条地标依据`
     $('#items').innerHTML =
       items
         .map(
@@ -114,10 +125,10 @@ export function reader(fallback: boolean) {
         .join('') ||
       '<p class="empty">本城没有匹配的条目。<button class="text-btn" data-filter="">清空筛选</button></p>'
   }
-  function showCity(c: City, s?: Site) {
+  function showCity(c: City, s?: Site, initialFilter = '') {
     city = c
     current = s
-    filter = ''
+    filter = initialFilter
     input.value = needle = ''
     header(cities, city, proposal)
     $('#three').hidden = !!proposal || fallback
@@ -220,6 +231,7 @@ export function reader(fallback: boolean) {
       filter = f
       if (!f) needle = input.value = ''
       showList()
+      sync()
     }
   })
   document.addEventListener('keydown', (e) => {
@@ -239,7 +251,7 @@ export function reader(fallback: boolean) {
       sync()
     }
   })
-  showCity(city, current)
+  showCity(city, current, q.get('roof') === 'open' ? openRoof : '')
   if (q.has('contribute'))
     editor.open(city, current, q.get('contribute') === 'new' ? 'new' : undefined)
 }

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
-import type { Pen, Uniforms } from './pen'
+import type { Pen } from './pen'
 import type { Point } from '../types'
 import { randomSource } from './geometry'
 
@@ -15,90 +15,94 @@ float smoothNoise(vec2 p){
  return mix(mix(hash(q),hash(q+vec2(1,0)),u.x),mix(hash(q+vec2(0,1)),hash(q+vec2(1,1)),u.x),u.y);
 }
 `
-export function sky(uniforms: Uniforms) {
-  const mat = new T.ShaderMaterial({
-    uniforms: { uNight: uniforms.night, seconds: uniforms.seconds },
-    depthWrite: false,
-    side: T.BackSide,
-    vertexShader: `varying vec3 dir;void main(){dir=position;gl_Position=projectionMatrix*viewMatrix*vec4(position+cameraPosition,1.);}`,
-    fragmentShader: `varying vec3 dir;uniform float uNight,seconds;
-  ${grain}
-  void main(){
-   vec3 d=normalize(dir);
-   float t=smoothstep(-.012,.54,d.y);
-   vec2 q=d.xz/max(.04,d.y)*.8+vec2(.004*seconds,0.);
-   float clouds=smoothstep(.44,.75,smoothNoise(q)*.6+.26*smoothNoise(q*2.6)+.14*smoothNoise(q*6.4));
-   vec3 c=mix(vec3(1.,.846,.672),vec3(.178,.48,.69),pow(t,.255));
-   c=mix(c,vec3(1.,.966,.85),clouds*.73*smoothstep(.025,.225,d.y));
-   float stars=pow(hash(floor(d.xz*670.)),190.)*smoothstep(.04,.49,d.y);
-   c=mix(c,mix(vec3(.095,.147,.228),vec3(.006,.014,.051),pow(t,.39))+stars*.8,uNight);
-   float s=max(0.,dot(normalize(vec3(-.67,.22,-.94)),d));
-   c+=vec3(.8,.52,.25)*pow(s,22.)*(1.-uNight)+vec3(1.,.93,.7)*smoothstep(.99912,.9993,s);
-   gl_FragColor=vec4(c+(hash(gl_FragCoord.xy)-.5)*.009,1.);
-   #include <colorspace_fragment>
-  }`,
-  })
-  const mesh = new T.Mesh(new T.SphereGeometry(3100, 32, 24), mat)
-  mesh.frustumCulled = false
-  mesh.renderOrder = -200
-  return mesh
-}
+/** Irregular, terraced distance bands. Synthetic terrain only, never used as elevation evidence. */
 export function hills(p: Pen) {
   const group = new T.Group(),
     rng = randomSource(p.city.seed)
-  const lake = p.city.theme === 'lake'
-  for (let ring = 0; ring < 4; ring++) {
-    const n = 344,
-      slices = 7,
-      geometry = new T.BufferGeometry(),
-      positions: number[] = [],
-      indices: number[] = [],
-      colors: number[] = []
-    const base = new T.Color(['#809765', '#5d8065', '#658681', '#55748b'][ring])
-    const seed = rng() * 9
-    for (let i = 0; i <= n; i++) {
-      const a = (i / n) * Math.PI * 2,
-        R = 606 + ring * 188 + Math.cos(5 * a + seed) * 41 + Math.cos(11 * a + seed) * 16
-      const height =
-        (0.42 +
-          0.18 * Math.sin(a * 7 + seed) +
-          0.13 * Math.cos(a * 13 + seed) +
-          0.086 * Math.cos(a * 21 + seed) +
-          0.061 * Math.cos(a * 37 + seed) +
-          0.045 * Math.sin(a * 73 + seed) +
-          0.097 * rng()) *
-        (lake ? 128 : p.city.theme === 'song' ? 33 : 91) *
-        (ring * 0.49 + 0.78)
-      for (let j = 0; j < slices; j++) {
-        const t = j / (slices - 1),
-          r = R + t * 233 + (rng() - 0.5) * 15
-        const u = base.clone().multiplyScalar(0.75 + 0.19 * rng() + j * 0.04)
-        colors.push(u.r, u.g, u.b)
-        positions.push(r * Math.sin(a), height * Math.pow(t, 1.6) - 4 + rng() * 7, r * Math.cos(a))
-        const k = positions.length / 3 - 1
-        if (j && i) indices.push(k, k - 1, k - slices - 1, k, k - slices - 1, k - slices)
-      }
+  const scale = { tang: 0.31, song: 0.063, lake: 0.58, capital: 0.215 }[p.city.theme]
+  const phase = rng() * 67
+  const noise = (x: number, z: number) => {
+    const at = (a: number, b: number) => {
+      const k = Math.sin(a * 735.1 + b * 27.91 + phase) * 7219.3641
+      return k - Math.floor(k)
     }
-    geometry.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-    geometry.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-    geometry.setIndex(indices)
-    geometry.computeVertexNormals()
-    const m = new T.ShaderMaterial({
-      side: T.DoubleSide,
-      vertexColors: true,
-      uniforms: { night: p.uniforms.night, layer: { value: ring } },
-      vertexShader: `varying vec3 col;varying vec3 loc;void main(){col=color;loc=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 col;varying vec3 loc;uniform float night,layer;
-    void main(){
-      vec3 horizon=mix(vec3(.905,.843,.712),vec3(.042,.072,.134),night);
-      vec3 peak=mix(vec3(.05,.17,.22)+col*.39,vec3(.019,.046,.077),night);
-      float amount=.88-min(1.,max(0.,loc.y/(50.+layer*38.)))*.51+layer*.08;
-      gl_FragColor=vec4(mix(peak,horizon,min(.96,amount)),1.);
-      #include <colorspace_fragment>
-    }`,
-    })
-    group.add(new T.Mesh(geometry, m))
+    const i = Math.floor(x),
+      j = Math.floor(z),
+      u = x - i,
+      v = z - j
+    const f = u * u * (3 - 2 * u),
+      g = v * v * (3 - 2 * v)
+    return (
+      (at(i, j) * (1 - f) + at(i + 1, j) * f) * (1 - g) +
+      (at(i, j + 1) * (1 - f) + at(i + 1, j + 1) * f) * g
+    )
   }
+  const vert: number[] = [],
+    idx: number[] = []
+  const cols = 920,
+    rows = 56
+  for (let i = 0; i <= cols; i++) {
+    const a = ((i % cols) / cols) * Math.PI * 2
+    for (let j = 0; j <= rows; j++) {
+      const s = j / rows
+      const landEdge =
+        514 +
+        noise(6 * Math.sin(a), 6 * Math.cos(a)) * 28 +
+        noise(34 * Math.sin(a), 34 * Math.cos(a)) * 17
+      const r = landEdge / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a))) + s ** 1.71 * 1890
+      const x = Math.sin(a) * r,
+        z = Math.cos(a) * r
+      const n =
+        noise(x * 0.0048, z * 0.0048) * 0.52 +
+        noise(x * 0.012, z * 0.012) * 0.24 +
+        noise(x * 0.029, z * 0.029) * 0.14 +
+        noise(x * 0.068, z * 0.068) * 0.066 +
+        noise(x * 0.17, z * 0.17) * 0.043
+      const t = 1 - Math.exp(-s * 5.6)
+      const rise = scale * (276 * s + 36) * (n * 1.06 + 0.002)
+      const d = Math.max(0, Math.sin(31 * s + Math.sin(a * 5) * 1.5)) * 0.42 + 0.66
+      vert.push(x, j === 0 ? -4 : j === rows ? -36 : rise * d * t + noise(x * 0.4, z * 0.4) * 3, z)
+      const k = vert.length / 3 - 1
+      if (i * j) idx.push(k - rows - 2, k - 1, k, k - rows - 2, k, k - rows - 1)
+    }
+  }
+  const g = new T.BufferGeometry()
+  g.setAttribute('position', new T.Float32BufferAttribute(vert, 3))
+  g.setIndex(idx)
+  g.computeVertexNormals()
+  const mat = new T.ShaderMaterial({
+    uniforms: {
+      sun: p.uniforms.sun,
+      mist: p.uniforms.mist,
+      night: p.uniforms.night,
+      wet: p.uniforms.wet,
+    },
+    side: T.DoubleSide,
+    vertexShader: `varying vec3 loc,form;void main(){loc=position;form=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+    fragmentShader: `varying vec3 loc,form;uniform vec3 mist,sun;uniform float wet,night;
+  ${grain}
+  void main(){
+    vec3 V=loc-cameraPosition;
+    vec3 N=normalize(form);
+    if(N.y<0.)N=-N;
+    float light=.32+.68*max(.0,dot(N,sun));
+    float tufts=smoothNoise(loc.xz*.44)+.65*smoothNoise(loc.xz*.097)+.55*smoothNoise(loc.xz*.025);
+    vec3 land=mix(vec3(.016,.037,.022),vec3(.26,.276,.124),.33*tufts)*light*(1.-night*.86);
+    float thick=length(V)*.00227*(1.+wet*.32);
+    float lower=exp(-max(.0,loc.y)*.011);
+    float t=1.-exp(-thick*thick*(.24+.62*smoothstep(.3,1.46,thick)));
+    float extent=max(abs(loc.x),abs(loc.z));
+    float nearEdge=1.-smoothstep(550.,710.,extent);
+    land=mix(land,vec3(.093,.096,.031)*(.57+.43*tufts)*(1.-night*.86),nearEdge*.91);
+    t=mix(1.-exp(-thick*(.65+.52*lower)),t,1.-smoothstep(346.,723.,length(V)));
+    vec3 air=mix(vec3(.204,.287,.335)*(1.-night*.9),mist,.54+.42*lower);
+    air=mix(air,mist,smoothstep(940.,2290.,length(V)));
+    air=mix(air,mist*vec3(.49,.58,.71),1.-smoothstep(.51,1.74,thick));
+    gl_FragColor=vec4(mix(land,air,t),1.);
+    #include <colorspace_fragment>
+  }`,
+  })
+  group.add(new T.Mesh(g, mat))
   return group
 }
 export function water(p: Pen, low: boolean) {
@@ -114,6 +118,7 @@ export function water(p: Pen, low: boolean) {
     for (const tri of tris) idx.push(...tri.map((i) => shift + i))
   }
   for (const l of p.ground.plan.lakes) poly(l)
+  for (const l of p.ground.ponds) poly(l)
   for (const { a, b, dx, dz, length, w } of p.ground.streams) {
     const u = (w * 0.5 * dz) / length,
       v = (w * 0.5 * dx) / length
@@ -143,35 +148,46 @@ export function water(p: Pen, low: boolean) {
       night: { value: 0 },
       seconds: { value: 0 },
       reflects: { value: 0 },
+      sun: { value: null },
+      mist: { value: null },
     },
     vertexShader: `uniform mat4 textureMatrix;varying vec4 reflection; varying vec3 here;
    void main(){reflection=textureMatrix*vec4(position,1.);here=(modelMatrix*vec4(position,1.)).xyz;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-    fragmentShader: `uniform vec3 color;uniform sampler2D tDiffuse; uniform float seconds,night,reflects; varying vec4 reflection; varying vec3 here;
+    fragmentShader: `uniform vec3 color,sun,mist;uniform sampler2D tDiffuse; uniform float seconds,night,reflects; varying vec4 reflection; varying vec3 here;
    ${grain}
    void main(){
-    vec2 p=here.xz;vec3 v=cameraPosition-here;
-    float r=smoothNoise(p*vec2(.58,2.)+vec2(seconds*.25,-seconds*.3));
-    float s=smoothNoise(p*vec2(.29,1.3)+vec2(seconds*-.41,seconds*.41));
-    vec2 uv=reflection.xy/reflection.w+(vec2(r,s)-.5)*.021;
-    vec3 sky=mix(vec3(.68,.78,.77),vec3(.02,.047,.12),night);
-    vec3 refl=reflects>.5?texture2D(tDiffuse,uv).rgb:sky;
-    float f=pow(1.-abs(normalize(v).y),2.);
-    vec3 c=mix(color*(1.-night*.84)*(.79+.18*r+.18*s),refl,.32+.24*f);
-    c+=vec3(.32,.30,.24)*smoothstep(1.55,1.92,r+s)*(.86-.71*night);
-    gl_FragColor=vec4(mix(c,sky,smoothstep(275.,1250.,length(v))),1.);
+    vec2 p=here.xz;vec3 view=cameraPosition-here;
+    vec3 v=normalize(view);
+    float time=seconds*.68;
+    float d=length(view);
+    float r=smoothNoise(p*vec2(.91,2.47)+vec2(time*.3,-time*.52));
+    float s=smoothNoise(p*vec2(.45,1.76)+vec2(time*-.37,time*.49));
+    vec2 wind=vec2(r,s)-.5;
+    wind+=.36*(vec2(smoothNoise(p*vec2(3.,8.8)+time),smoothNoise(p*vec2(2.1,11.5)-time))-.5)*(1.-smoothstep(42.,154.,d));
+    vec3 N=normalize(vec3(wind.x*.16,1.,wind.y*.19));
+    vec2 uv=reflection.xy/max(.0001,reflection.w)+wind*mix(.036,.012,smoothstep(4.,151.,d));
+    vec3 refl=reflects>.5?texture2D(tDiffuse,clamp(uv,vec2(.001),vec2(.999))).rgb:mist*.62;
+    float f=pow(1.-clamp(dot(v,N),.0,1.),3.55);
+    vec3 bottom=(color*.61+vec3(.057,.048,.02))*(1.-night*.87)*(.221+.044*r+.048*s);
+    vec3 c=mix(bottom,refl*vec3(.82,.95,.935),.137+.74*f);
+    float glint=pow(max(.0,dot(reflect(-sun,N),v)),490.);
+    c+=vec3(1.,.76,.45)*glint*(2.6-2.12*night);
+    gl_FragColor=vec4(mix(c,mist,1.-exp(-pow(.00229*d,2.))),1.);
     #include <colorspace_fragment>
    }`,
   }
   const surface = new Reflector(geo, {
     multisample: 0,
-    textureWidth: low ? 256 : 640,
-    textureHeight: low ? 192 : 448,
+    textureWidth: low ? 384 : 896,
+    textureHeight: low ? 288 : 560,
     color: p.palette.water,
     shader,
   })
   surface.rotation.x = -Math.PI / 2
   surface.position.y = 0.15
   const mat = surface.material as T.ShaderMaterial
+  mat.uniforms.sun = p.uniforms.sun
+  mat.uniforms.mist = p.uniforms.mist
   mat.uniforms.seconds = p.uniforms.seconds
   mat.uniforms.night = p.uniforms.night
   const render = surface.onBeforeRender
@@ -182,9 +198,9 @@ export function water(p: Pen, low: boolean) {
       z = camera.position.z
     const close =
       camera.position.y < 180 && (p.ground.wet(x, z, 260) || p.ground.plan.lakes.length > 0)
-    const on = !low && close
+    const on = close
     mat.uniforms.reflects.value = on ? 1 : 0
-    if (on && (last <= 0 || p.uniforms.seconds.value - last > 0.072)) {
+    if (on && (last <= 0 || p.uniforms.seconds.value - last > (low ? 0.094 : 0.049))) {
       last = p.uniforms.seconds.value
       render.apply(surface, args)
     }

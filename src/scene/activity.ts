@@ -1,3 +1,4 @@
+import { clothing, silk } from './people'
 import * as T from 'three'
 import type { Route } from '../types'
 import type { Pen } from './pen'
@@ -101,10 +102,17 @@ export class Activity {
   private body = new T.Object3D()
   private local = new T.Object3D()
   private world = new T.Matrix4()
+  private people = clothing()
   private materials = {
-    matte: new T.MeshLambertMaterial({ side: T.DoubleSide, flatShading: true }),
+    cloth: silk(),
+    matte: new T.MeshLambertMaterial({ side: T.DoubleSide }),
     glow: new T.MeshBasicMaterial({ color: 0xffd9a5 }),
-    shadow: new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.21 }),
+    shadow: new T.MeshBasicMaterial({
+      transparent: true,
+      depthWrite: false,
+      opacity: 0.43,
+      side: T.DoubleSide,
+    }),
     foam: new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.45 }),
   }
   private hull = boatHull()
@@ -146,19 +154,47 @@ export class Activity {
       mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
       mesh.frustumCulled = false
       mesh.receiveShadow = true
+      mesh.castShadow = false
       mesh.count = 0
       this.group.add(mesh)
       this.batches[name] = mesh
     }
     const g = pen.shapes
+    for (const [key, geom] of Object.entries(this.people)) {
+      const n = ({ oval: 31, sphere: 4, cap: 2, sleeve: 2 } as Record<string, number>)[key] ?? 1
+      reserve(
+        key,
+        geom,
+        n * people,
+        ['hem', 'tunic', 'sleeve'].includes(key) ? this.materials.cloth : this.materials.matte,
+      )
+    }
     reserve('block', g.cube, people * 16 + boats * 70)
-    reserve('round', g.pole, people * 5 + boats * 6)
+    reserve('round', g.pole, people * 10 + boats * 6)
     reserve('robe', g.trunk, people * 4 + boats * 2)
     reserve('head', g.crown, people * 9 + boats * 4)
     reserve('hat', g.spire, people + boats)
     reserve('hull', this.hull, boats)
     reserve('lamp', g.leaf, boats * 2, this.materials.glow)
-    reserve('shadow', g.pole, people, this.materials.shadow)
+    const shade = this.materials.shadow
+    shade.onBeforeCompile = (shader) => {
+      shader.vertexShader =
+        'varying vec2 footprint;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          `#include <begin_vertex>
+        footprint=position.xz;`,
+        )
+      shader.fragmentShader =
+        'varying vec2 footprint;\n' +
+        shader.fragmentShader.replace(
+          '#include <color_fragment>',
+          `#include <color_fragment>
+        float f=length(footprint)*2.;
+        diffuseColor.a*=1.-smoothstep(.19,1.0,f);`,
+        )
+    }
+    reserve('shadow', g.cube, people * 2, shade)
     reserve('trail', g.leaf, boats * 6, this.materials.foam)
     reserve('bird', g.leaf, 70)
   }
@@ -196,117 +232,218 @@ export class Activity {
   private walker(a: Actor, t: number, near: boolean) {
     const guard = a.route.kind === 'attendants',
       n = a.kind
-    const coat = guard ? '#a52e1c' : fabric[n % fabric.length]
-    const edging = guard ? '#f1b44c' : trim[n % trim.length]
-    const stride = guard ? 0 : Math.sin(t * 5.56 + a.phase * 87),
-      rise = 0.047 * Math.abs(stride)
-    const female = !guard && n % 4 === 1
-    const upper = female ? edging : coat
-    this.part('shadow', '#30211a', 0.13, 0.061, -0.12, 0.83, 0.009, 0.98)
-    this.part('robe', coat, 0, 0.68 + rise, 0, 0.68, 0.83, 0.56, stride * 0.075)
-    this.part(
-      'robe',
-      upper,
+    const capital = this.pen.city.theme === 'capital',
+      tang = this.pen.city.theme === 'tang'
+    const female = !guard && n % 4 === 1,
+      officer = guard || n % 9 === 0
+    const coat = guard
+      ? capital
+        ? '#4b4458'
+        : tang
+          ? '#813126'
+          : '#7b3831'
+      : fabric[n % fabric.length]
+    const lining = guard ? '#c39b54' : trim[n % trim.length]
+    const top = female ? lining : coat
+    const q = guard ? 0 : t * 6.21 + a.phase * 71,
+      step = guard ? 0 : Math.sin(q),
+      breath = Math.sin(t * 1.917 + a.phase * 162)
+    const lift = 0.027 * Math.abs(step)
+    const collar = lift + 0.003 * breath
+    const skin = female ? '#d0a17b' : n % 3 ? '#b98964' : '#c1906d'
+    const belt = female ? 1.139 : 1.013,
+      hemY = female ? 0.104 : guard ? 0.246 : 0.19
+    const tall = belt - hemY
+    const swish = step * 0.066,
+      lean = guard ? 0 : 0.049
+    const b = this.part.bind(this)
+    const { x, z, y: ground } = this.body.position
+    const g = this.pen.ground
+    const aZ = Math.cos(this.body.rotation.y),
+      aX = Math.sin(this.body.rotation.y)
+    const forward = g.height(x + aX * 0.42, z + aZ * 0.42) ?? ground
+    const back = g.height(x - aX * 0.42, z - aZ * 0.42) ?? ground
+    const pitch = Math.abs(forward - back) < 0.75 ? -Math.atan2(forward - back, 0.84) : 0
+    b('shadow', '#170f09', -0.012, 0.046, 0.01, 1.12, 0.002, 0.922, pitch)
+    const sun = this.pen.uniforms.sun.value
+    const angle = Math.atan2(-sun.x, -sun.z) - this.body.rotation.y
+    const length = Math.min(6.4, 1.64 / Math.max(sun.y, 0.1))
+    if (Math.abs(this.body.position.y - 0.1) < 0.06)
+      b(
+        'shadow',
+        '#271c16',
+        0.421 * length * Math.sin(angle),
+        0.016,
+        0.421 * length * Math.cos(angle),
+        0.93,
+        0.002,
+        length * 1.17,
+        0,
+        angle,
+      )
+    else if (near) b('shadow', '#1b1812', 0, 0.049, -0.09, 0.74, 0.003, 1.19, pitch)
+    b(
+      'hem',
+      coat,
       0,
-      1.21 + rise,
-      0,
-      0.6,
-      0.63,
-      0.42,
-      0,
-      0,
-      Math.sin(t * 3 + a.phase * 30) * 0.024,
+      (belt + hemY) / 2 + lift,
+      -0.021,
+      female ? 0.61 : 0.58,
+      tall + 0.02,
+      0.588,
+      swish,
+      -step * 0.079,
     )
-    this.part('round', guard ? '#51291f' : edging, 0, 1 + rise, 0, 0.574, 0.119, 0.42)
-    this.part('head', skin, 0, 1.68 + rise, 0.036, 0.41, 0.47, 0.37)
-    this.part('head', hair, 0, 1.797 + rise, -0.027, 0.488, 0.39, 0.45)
-    if (guard || n % 6 === 0) {
-      this.part('round', hair, 0, 1.95 + rise, -0.01, 0.415, 0.26, 0.406)
-      this.part('block', hair, 0, 1.96 + rise, -0.129, 0.86, 0.049, 0.106)
-      this.part('round', edging, 0, 1.88 + rise, 0.01, 0.438, 0.055, 0.433)
-    } else if (n % 3 === 0) this.part('hat', straw, 0, 2.015 + rise, 0, 0.985, 0.285, 0.985)
-    else this.part('head', hair, 0, 1.982 + rise, -0.12, 0.23, 0.226, 0.28)
+    b('tunic', top, 0, 1.238 + collar, 0.023, 0.451, 0.556, 0.306, lean, -0.104 * step)
+    b(
+      'round',
+      female ? '#74392e' : guard ? '#392521' : lining,
+      0,
+      belt + lift,
+      0.011,
+      0.402,
+      0.078,
+      0.319,
+    )
+    const y = 1.605 + collar
+    b('round', skin, 0, y - 0.117, 0.023, 0.114, 0.156, 0.124)
+    b(near ? 'face' : 'oval', skin, 0, y, 0.039, 0.186, 0.235, 0.224, -0.033)
+    b('sphere', hair, 0, y + 0.049, -0.004, 0.199, 0.185, 0.213)
+    b('sphere', hair, 0, y + 0.088, 0.059, 0.189, 0.123, 0.184, 0.094)
+    if (officer) {
+      if (capital) {
+        b('hat', '#27211e', 0, y + 0.144, 0.012, 0.42, 0.096, 0.42)
+        b('cap', '#812d20', 0, y + 0.166, 0.012, 0.231, 0.122, 0.241)
+        b('oval', '#d39752', 0, y + 0.242, 0.012, 0.038, 0.051, 0.038)
+      } else {
+        b('cap', hair, 0, y + 0.157, 0.018, 0.237, 0.177, 0.239)
+        b('round', '#221e1b', 0, y + 0.101, 0.02, 0.246, 0.059, 0.238)
+        for (const s of sides)
+          b(
+            'oval',
+            hair,
+            s * (tang ? 0.121 : 0.199),
+            y + 0.123,
+            -0.073,
+            tang ? 0.12 : 0.299,
+            0.019,
+            0.053,
+            0,
+            0.24 * s,
+            tang ? -0.46 * s : 0.065 * s,
+          )
+      }
+    } else if (n % 3 === 0) {
+      b('hat', '#997948', 0, y + 0.167, 0.02, 0.628, 0.193, 0.621, 0.061)
+      if (near) b('round', '#b49359', 0, y + 0.086, 0.01, 0.558, 0.021, 0.548, 0.058)
+    } else {
+      b('sphere', hair, 0, y + 0.15, -0.051, 0.125, 0.114, 0.119)
+      if (female && near)
+        b('oval', lining, 0.003, y + 0.161, -0.032, 0.289, 0.014, 0.018, 0, 0, 0.248)
+      if (capital && !female) b('oval', hair, 0, y - 0.182, -0.134, 0.042, 0.528, 0.043, 0.142)
+    }
     if (near) {
       for (const s of sides) {
-        this.part('head', hair, s * 0.075, 1.683 + rise, 0.216, 0.039, 0.048, 0.028)
-        this.part(
-          'block',
-          hair,
-          s * 0.074,
-          1.738 + rise,
-          0.205,
-          0.065,
-          0.015,
-          0.021,
+        b('oval', skin, s * 0.084, y - 0.017, 0.035, 0.031, 0.061, 0.024, -0.15)
+        b(
+          'oval',
+          '#30241f',
+          s * 0.031,
+          y + 0.004,
+          0.14,
+          0.029,
+          0.008,
+          0.008,
+          -0.04,
+          s * 0.26,
+          0.048 * s,
+        )
+        b('oval', '#1b1715', s * 0.03, y + 0.005, 0.142, 0.011, 0.011, 0.008)
+        b('oval', hair, s * 0.037, y + 0.023, 0.139, 0.043, 0.007, 0.009, 0, 0.319 * s, -0.075 * s)
+      }
+      b('oval', '#8d4c3c', 0, y - 0.058, 0.153, 0.052, 0.009, 0.007)
+      if (!female && n % 5 === 0) b('oval', hair, 0, y - 0.113, 0.117, 0.063, 0.102, 0.041, -0.043)
+      if (!guard || !capital) {
+        b('oval', '#d7c4a1', -0.051, 1.416 + collar, 0.157, 0.045, 0.242, 0.032, 0.28, 0, 0.633)
+        b(
+          'oval',
+          female ? cream : '#c1aa82',
+          0.055,
+          1.389 + collar,
+          0.167,
+          0.051,
+          0.286,
+          0.031,
+          0.22,
           0,
-          0,
-          s * 0.089,
+          -0.704,
         )
       }
-      this.part('block', '#9b5340', 0, 1.575 + rise, 0.188, 0.074, 0.021, 0.028)
-      this.part('block', cream, 0, 1.389 + rise, 0.173, 0.064, 0.281, 0.045, 0, 0, -0.56)
-      this.part('block', cream, 0.129, 1.433 + rise, 0.162, 0.065, 0.208, 0.048, 0, 0, 0.57)
-      if (female)
-        this.part('block', edging, 0, 1.951 + rise, -0.124, 0.54, 0.044, 0.092, 0, 0, 0.285)
+      if (guard) b('block', lining, 0, belt + lift, 0.176, 0.08, 0.051, 0.014)
     }
-    for (const side of sides) {
-      const step = side * stride
-      const foot =
-        0.092 + Math.max(0, side * Math.cos(t * 5.56 + a.phase * 87) * 0.083) * (guard ? 0 : 1)
-      this.part(
-        'block',
+    for (const s of sides) {
+      const forward = step * s,
+        up = guard ? 0 : Math.max(0, s * Math.cos(q)),
+        knee = up * 0.12
+      const feet = 0.052 + up * 0.095
+      b(
+        'oval',
         boot,
-        side * 0.122,
-        foot,
-        0.212 * step + 0.045,
-        0.174,
+        s * 0.103,
+        feet,
+        0.26 * forward + 0.053,
+        0.115,
+        0.103,
+        0.268,
+        -forward * 0.207 + up * 0.247,
+      )
+      b(
+        'oval',
+        boot,
+        s * 0.102,
+        feet + 0.17,
+        0.211 * forward + knee * 0.4,
+        0.132,
+        0.392,
         0.153,
-        0.342,
-        -step * 0.19,
+        -forward * 0.328 - knee,
       )
-      this.part(
-        'block',
-        boot,
-        side * 0.122,
-        0.27 + foot,
-        0.108 * step,
-        0.142,
-        0.42,
-        0.157,
-        -step * 0.51,
-      )
-      this.part(
-        'robe',
-        upper,
-        0.297 * side,
-        1.153 + rise,
-        guard ? 0.111 : -step * 0.159,
-        0.285,
-        0.586,
-        0.314,
-        guard ? -0.45 : step * 0.397,
-        0,
-        0.173 * side,
-      )
-      if (near)
-        this.part(
-          'head',
-          skin,
-          0.316 * side,
-          0.876 + rise,
-          guard ? 0.26 : -step * 0.267 + 0.048,
-          0.152,
-          0.185,
-          0.167,
+      const arm = guard ? (s === 1 ? -0.53 : -0.31) : forward * 0.389
+      const waistZ = guard ? (s === 1 ? 0.153 : 0.1) : 0.012 - forward * 0.119
+      b('sleeve', top, 0.231 * s, 1.18 + collar, waistZ, 0.19, 0.537, 0.276, arm, 0, s * 0.128)
+      if (near) {
+        b(
+          'oval',
+          top,
+          0.251 * s,
+          1.021 + collar,
+          waistZ + 0.105 - Math.sin(arm) * 0.18,
+          0.163,
+          0.296,
+          0.312,
+          0.59 + arm * 0.7,
         )
+        b(
+          'oval',
+          skin,
+          0.258 * s,
+          0.995 + collar,
+          waistZ + 0.215 - Math.sin(arm) * 0.186,
+          0.076,
+          0.118,
+          0.099,
+          1 + arm,
+        )
+      }
     }
     if (guard) {
-      this.part('block', timber, 0.389, 1.449, 0.232, 0.063, 2.85, 0.063)
-      this.part('head', '#b4a58c', 0.389, 3, 0.232, 0.135, 0.456, 0.166)
-      this.part('robe', '#b73222', 0.389, 2.66, 0.232, 0.199, 0.436, 0.167)
+      b('round', timber, 0.276, 1.32, 0.414, 0.043, 2.62, 0.043)
+      b('spear', '#8c8373', 0.276, 2.741, 0.414, 0.084, 0.265, 0.079)
+      b('robe', '#792b1c', 0.276, 2.48, 0.414, 0.099, 0.23, 0.114)
     } else if (n % 5 === 2 && near) {
-      this.part('round', straw, 0, 1.037 + rise, -0.351, 0.56, 0.59, 0.4)
-      this.part('round', timber, 0, 1.307 + rise, -0.351, 0.57, 0.05, 0.411)
+      b('round', '#95643b', 0, 1.063 + lift, -0.268, 0.407, 0.478, 0.282)
+      for (let j = 0; j < 5; j++)
+        b('round', straw, 0, 0.842 + 0.114 * j + lift, -0.268, 0.421, 0.023, 0.291)
     }
   }
   private boat(a: Actor, t: number) {
@@ -489,6 +626,7 @@ export class Activity {
   update(t: number, camera: T.Camera, low: boolean, still: boolean) {
     if (!still && t - this.time < (low ? 1 / 26 : 1 / 52)) return
     this.time = t
+    this.materials.foam.opacity = 0.34 - 0.232 * this.pen.uniforms.night.value
     this.frustum.setFromProjectionMatrix(
       this.world.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
@@ -519,10 +657,10 @@ export class Activity {
         // Let passing figures step to one side instead of passing through the camera.
         let px = x,
           pz = z
-        if (distSq < 20 && route.kind === 'walk') {
+        if (distSq < 34 && route.kind === 'walk') {
           const dx = x - camera.position.x,
             dz = z - camera.position.z
-          const push = Math.max(0, 2.28 - Math.hypot(dx, dz) * 0.67)
+          const push = Math.max(0, 1.726 - Math.hypot(dx, dz) * 0.425)
           const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw) >= 0 ? 1 : -1) * push
           px += side * Math.cos(yaw)
           pz -= side * Math.sin(yaw)
@@ -547,6 +685,7 @@ export class Activity {
   dispose() {
     for (const mesh of Object.values(this.batches)) mesh.dispose()
     for (const mat of Object.values(this.materials)) mat.dispose()
+    for (const g of Object.values(this.people)) g.dispose()
     this.hull.dispose()
     this.group.clear()
   }

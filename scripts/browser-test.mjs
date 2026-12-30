@@ -1,6 +1,7 @@
 import { chromium } from '@playwright/test'
 import { strict as assert } from 'node:assert'
 import { mkdir, readFile } from 'node:fs/promises'
+import { canCover } from '../src/catalog.mjs'
 import { load } from './store.mjs'
 import { parseProposal, applyProposal } from '../src/validate.mjs'
 const output = '.local/browser/'
@@ -30,11 +31,21 @@ async function page(w, h) {
   await p.locator('#loading').waitFor({ state: 'hidden', timeout: 30000 })
   return p
 }
-const action = (p, k) =>
-  p
-    .locator('[data-action="' + k + '"]:visible')
-    .last()
-    .click()
+const action = async (p, k) => {
+  const target = p.locator('[data-action="' + k + '"]:visible').last()
+  if (!(await target.count()) && (await p.locator('#camp [data-action="' + k + '"]').count()))
+    await p.locator('#quick [data-action="menu"]').click()
+  await target.click()
+}
+const selectCity = async (p, id) => {
+  await p.locator('#caption [data-action=menu]').click()
+  const tab = p.locator('#cities [data-city="' + id + '"]')
+  if (await tab.count()) await tab.click()
+  else {
+    await action(p, 'cities')
+    await p.locator('#modal [data-city="' + id + '"]').click()
+  }
+}
 const shot = async (p, name) => {
   await p.waitForTimeout(240)
   await p.screenshot({ path: output + name + '.jpg', quality: 90 })
@@ -93,11 +104,35 @@ async function mapPoints(page, points) {
 try {
   const p = await page(1440, 900)
   for (const city of all.slice().sort((a, b) => b.id.localeCompare(a.id))) {
-    const tab = p.locator('[data-city="' + city.id + '"]')
-    if ((await tab.count()) === 0) await action(p, 'cities')
-    await tab.click()
+    await selectCity(p, city.id)
+    if (await p.locator('#stage[data-mode=horse]').count()) await action(p, 'switch')
+    assert.equal(await p.locator('#stage').getAttribute('data-mode'), 'bird')
     await shot(p, city.id)
+    if (city.id === 'bianjing') {
+      await action(p, 'night')
+      await shot(p, 'bianjing-night')
+      await action(p, 'night')
+    }
     assert.equal(await p.locator('#caption h1').innerText(), city.name)
+    await p.keyboard.press('f')
+    assert.equal(await p.locator('#stage').getAttribute('data-mode'), 'horse')
+    await shot(p, city.id + '-horse')
+    if (city.id === 'linan') {
+      const photo = p.waitForEvent('download')
+      await p.keyboard.press('p')
+      const saved = await photo
+      assert.match(saved.suggestedFilename(), /^城阙志-临安-horse-.*[.]png$/)
+      await saved.saveAs(output + 'photo.png')
+      const png = await readFile(output + 'photo.png')
+      assert.equal(png.subarray(1, 4).toString(), 'PNG')
+      assert.ok(png.readUInt32BE(16) >= 900 && png.length > 90000)
+      await action(p, 'night')
+      await p.locator('#status').waitFor({ state: 'hidden' })
+      await shot(p, 'linan-night-ride')
+      await action(p, 'night')
+    }
+    await p.keyboard.press('f')
+    assert.equal(await p.locator('#stage').getAttribute('data-mode'), 'bird')
     await action(p, 'atlas')
     assert.equal(await p.locator('.map-menu .entry').count(), city.sites.length)
     if (city.id === 'changan') await shot(p, 'atlas')
@@ -121,7 +156,7 @@ try {
     await action(p, 'home')
     console.log(city.id, 'home, atlas, sources, walk, tour')
   }
-  await p.locator('[data-city=changan]').click()
+  await selectCity(p, 'changan')
   await action(p, 'layers')
   await action(p, 'landmarks')
   assert.equal(new URL(p.url()).searchParams.get('view'), 'landmarks')
@@ -135,9 +170,16 @@ try {
   await action(p, 'contribute')
   await shot(p, 'contributions')
   await action(p, 'changeSite')
-  await input(p, { text: '测试修订，只在本机预览。', reason: '检查修订。' })
+  assert.equal(await p.locator('select[name=roof]').inputValue(), 'greyGreen')
+  assert.equal(await p.locator('[name=roofSource]:checked').count(), 1)
+  assert.equal(await p.locator('[name=levels]').inputValue(), '1')
+  await p.locator('[name=levels]').fill('2')
+  await p.locator('[name=roofSource]').nth(2).check()
+  await input(p, { text: '测试修订，只在本机预览。', reason: '本地检查檐数与屋面出处。' })
   await shot(p, 'edit')
-  await preview(p, 'edit')
+  const edited = await preview(p, 'edit')
+  assert.equal(edited.site.levels, 2)
+  assert.deepEqual(edited.site.roof, { material: 'greyGreen', evidence: 3 })
   await action(p, 'contribute')
   await action(p, 'addSite')
   const fields = {
@@ -220,6 +262,10 @@ try {
   assert.equal(await p.locator('#caption h1').innerText(), '测试城')
   await action(p, 'extendSite')
   await input(p, { ...fields, name: '第二处示例', id: 'test-gate', x: '100', z: '62' })
+  await p.locator('#builder [name=kind]').selectOption('gate')
+  await input(p, { bays: '7', passages: '5', levels: '1' })
+  await p.locator('#builder [name=roof]').selectOption('green')
+  await p.locator('#builder [name=roofSource]').first().check()
   await p.locator('#builder [type=submit]').click()
   await action(p, 'extendMap')
   await mapPoints(p, [
@@ -234,6 +280,10 @@ try {
   await (await save).saveAs(output + 'expanded.json')
   const expanded = parseProposal(await readFile(output + 'expanded.json', 'utf8'))
   assert.equal(expanded.city.sites.length, 2)
+  const gate = expanded.city.sites.find((s) => s.id === 'test-gate')
+  assert.equal(gate.passages, 5)
+  assert.equal(gate.levels, 1)
+  assert.deepEqual(gate.roof, { material: 'green', evidence: 1 })
   assert.equal(expanded.city.plan.evidence.length, 1)
   applyProposal(all, expanded)
   await action(p, 'close')
@@ -244,7 +294,47 @@ try {
   await p.close()
   const m = await page(390, 844)
   await shot(m, 'mobile')
-  await m.locator('[data-city=linan]').tap()
+  await m.locator('#dock [data-action=switch]').tap()
+  assert.equal(await m.locator('#stage').getAttribute('data-mode'), 'horse')
+  await shot(m, 'mobile-horse')
+  const cdp = await m.context().newCDPSession(m)
+  const touch = (type, touchPoints = []) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints })
+  const contact = async (selector, id = 0) => {
+    const r = await m.locator(selector).boundingBox()
+    return { x: r.x + r.width / 2, y: r.y + r.height / 2, id }
+  }
+  const stick = await contact('#joystick'),
+    run = await contact('[data-hold=Boost]', 1)
+  await touch('touchStart', [stick])
+  const forward = { ...stick, y: stick.y - 39 }
+  await touch('touchMove', [forward])
+  await m.waitForFunction(() => Number(document.querySelector('#speed').textContent) >= 8)
+  await touch('touchStart', [forward, run])
+  await m.waitForFunction(() => Number(document.querySelector('#speed').textContent) >= 34)
+  await touch('touchEnd')
+  await m.waitForFunction(() => document.querySelector('#speed').textContent === '0')
+  await m.locator('#dock [data-action=switch]').tap()
+  assert.equal(await m.locator('#stage').getAttribute('data-mode'), 'bird')
+  assert.ok(await m.locator('[data-hold=KeyE]').isVisible())
+  await m.waitForFunction(() => /高度/.test(document.querySelector('#aux').textContent))
+  const height = async () => Number((await m.locator('#aux').textContent()).match(/[0-9]+/)[0])
+  const initial = await height()
+  await touch('touchStart', [await contact('[data-hold=KeyE]')])
+  await m.waitForFunction(
+    (y) => Number(document.querySelector('#aux').textContent.match(/[0-9]+/)[0]) > y + 5,
+    initial,
+  )
+  await touch('touchEnd')
+  const peak = await height()
+  await touch('touchStart', [await contact('[data-hold=KeyQ]')])
+  await m.waitForFunction(
+    (y) => Number(document.querySelector('#aux').textContent.match(/[0-9]+/)[0]) < y - 3,
+    peak,
+  )
+  await touch('touchCancel')
+  console.log('touch riding, simultaneous boost, release, ascent and descent passed')
+  await selectCity(m, 'linan')
   await action(m, 'walk')
   const joystick = m.locator('#joystick')
   assert.ok(await joystick.isVisible())
@@ -260,7 +350,7 @@ try {
   await shot(m, 'phone-layout')
   assert.equal(await m.locator('#modal').evaluate((m) => m.scrollWidth <= m.clientWidth + 1), true)
   await action(m, 'close')
-  await m.locator('[data-city=beijing]').tap()
+  await selectCity(m, 'beijing')
   await action(m, 'list')
   await m.locator('#panel [data-go=qinian]').tap()
   await shot(m, 'mobile-site')
@@ -281,6 +371,29 @@ try {
     !refs.some((path) => /three\/build|\/assets\/(geometry|graphics)-/.test(path)),
     'The evidence route must avoid 3D dependencies',
   )
+
+  await reader.locator('[data-filter=屋面待考]').click()
+  const pending = all
+    .find((c) => c.id === 'changan')
+    .sites.filter((s) => canCover(s.kind) && !s.roof)
+    .map((s) => s.id)
+  assert.ok(pending.length)
+  assert.equal(new URL(reader.url()).searchParams.get('roof'), 'open')
+  await reader.reload({ timeout: 60000 })
+  await reader.locator('[data-filter=屋面待考][aria-pressed=true]').waitFor()
+  assert.deepEqual(
+    await reader.locator('.source-row').evaluateAll((rows) => rows.map((r) => r.dataset.go)),
+    pending,
+  )
+  await reader.locator('.source-row').first().click()
+  assert.match(await reader.locator('#modal').innerText(), /屋面用材待考/)
+  await action(reader, 'close')
+  await reader.locator('.filters [data-filter=""]').click()
+  assert.ok(!new URL(reader.url()).searchParams.has('roof'))
+  await reader.locator('input[type=search]').fill('绿琉璃剪边')
+  await reader.locator('.source-row[data-go=hanyuan]').waitFor()
+  await reader.locator('input[type=search]').fill('')
+  console.log('pending roofs, shareable filter and material search ok')
   await reader.locator('[data-filter=考古]').click()
   await reader.locator('input[type=search]').fill('五桥')
   await reader.locator('.source-row[data-go=zhuque]').click()

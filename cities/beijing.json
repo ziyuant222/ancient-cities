@@ -30,7 +30,7 @@
         -109
       ],
       "text": "三层石台把殿宇托出院落。正面的柱列在重檐下展开，屋面覆盖黄色琉璃瓦。今天所见的形制来自清代重建。",
-      "uncertain": "用十一间柱网和三层石台突出比例。雕栏、彩画和两翼建筑为简化表达。",
+      "uncertain": "采用清代现存外观。外檐额枋用程序绘制金龙和玺的简化构图。彩画分布、铜器、栏板与台阶做了取舍，色值、纹样和细部不能作为修缮依据。",
       "evidence": [
         {
           "basis": "遗存",
@@ -43,6 +43,24 @@
           "claim": "康熙三十四年（1695 年）重建形成现见形制。",
           "title": "故宫博物院 · 太和殿",
           "url": "https://www.dpm.org.cn/explore/building/236465.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "太和殿重檐覆黄琉璃瓦，三层汉白玉基座设石栏。月台陈设包括十八座铜鼎。",
+          "title": "故宫博物院 · 太和殿",
+          "url": "https://www.dpm.org.cn/explore/building/236465.html"
+        },
+        {
+          "basis": "研究",
+          "claim": "太和殿维修采访提到金龙和玺彩画与贴金工艺。",
+          "title": "李永革：修故宫的人",
+          "url": "https://collection.sina.com.cn/cqyw/20150602/1538188289.shtml"
+        },
+        {
+          "basis": "研究",
+          "claim": "金龙和玺以龙纹为主。枋心常画双龙，藻头画升降龙。不同位置的枋不能直接套用一张图样。",
+          "title": "故宫博物院 · 金龙和玺",
+          "url": "https://www.dpm.org.cn/lemmas/243800.html"
         }
       ],
       "bays": 11,
@@ -59,7 +77,11 @@
         0,
         56,
         13
-      ]
+      ],
+      "roof": {
+        "material": "yellow",
+        "evidence": 3
+      }
     },
     {
       "id": "taihemen",
@@ -73,10 +95,10 @@
       "view": [
         0,
         -36,
-        6,
-        60,
-        -30,
-        42
+        10,
+        47,
+        -48,
+        13
       ],
       "approach": [
         0,
@@ -88,11 +110,15 @@
       "evidence": [
         {
           "basis": "遗存",
-          "claim": "太和门为外朝正门，面阔九间，设重檐屋顶与石基座。现存门楼在光绪十四年火灾后重建。",
+          "claim": "现存太和门面阔九间，重檐歇山顶，下设汉白玉基座。黄色瓦面参照故宫所附现存外观照片。",
           "title": "故宫博物院 · 太和门",
           "url": "https://www.dpm.org.cn/explore/building/236439.html"
         }
-      ]
+      ],
+      "roof": {
+        "material": "yellow",
+        "evidence": 1
+      }
     },
     {
       "id": "neijinshui",
@@ -136,13 +162,31 @@
         5
       ],
       "text": "宫城正南门与两翼城台向南围合出门前空间。沿中线入内，才逐渐显出外朝的大庭院。",
-      "uncertain": "翼楼、门洞与城台比例经压缩。室内通道与礼仪路线未完整复现。",
+      "uncertain": "表现外方内圆的出入口和两侧掖门的转折。门额、转折进深、翼楼细节及城台比例经过简化，未完整复原马道与礼仪路线。",
       "evidence": [
         {
           "basis": "遗存",
           "claim": "午门的正楼、两侧雁翅楼和角亭共同组成宫门建筑群。",
           "title": "故宫博物院 · 午门",
           "url": "https://www.dpm.org.cn/explore/building/236454.html"
+        },
+        {
+          "basis": "研究",
+          "claim": "午门正楼、两翼廊庑与方亭所覆的黄色琉璃瓦，参照午门变迁的图像研究。",
+          "title": "北京日报 · 宫廷绘画中的午门变迁",
+          "url": "https://news.bjd.com.cn/2022/07/19/10120131.shtml"
+        },
+        {
+          "basis": "遗存",
+          "claim": "午门墩台中央开三门，左右另设掖门，形成明三暗五的布局。",
+          "title": "故宫博物院 · 午门",
+          "url": "https://www.dpm.org.cn/explore/building/236454.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "外侧门口呈方形，北面呈圆拱。两掖门从侧面相向开门，经转弯通向太和门广场。",
+          "title": "京报网 · 午门门洞与金水河走向",
+          "url": "https://news.bjd.com.cn/2023/08/24/10540986.shtml"
         }
       ],
       "bays": 9,
@@ -158,7 +202,12 @@
         0,
         55,
         9
-      ]
+      ],
+      "roof": {
+        "material": "yellow",
+        "evidence": 2
+      },
+      "passages": 5
     },
     {
       "id": "tianan",
@@ -176,6 +225,18 @@
           "claim": "天安门与外金水桥组成皇城南侧的礼仪入口。",
           "title": "首都之窗 · 品味中轴",
           "url": "https://www.beijing.gov.cn/renwen/zt/pwzz/index.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "城楼上层九间面阔，重檐覆黄琉璃瓦。场景只取建筑外观，不含近现代陈设。",
+          "title": "北京旅游网 · 古都文化之中轴线，天安门",
+          "url": "https://www.visitbeijing.com.cn/article/47QkX2gIVKG"
+        },
+        {
+          "basis": "遗存",
+          "claim": "五座券门与天安门前外金水桥中间五座桥一一相对。",
+          "title": "北京市人民政府 · 北京中轴线（外金水桥）",
+          "url": "https://www.beijing.gov.cn/renwen/zt/pwzz/index.html"
         }
       ],
       "bays": 9,
@@ -183,7 +244,12 @@
         0,
         56,
         9
-      ]
+      ],
+      "roof": {
+        "material": "yellow",
+        "evidence": 2
+      },
+      "passages": 5
     },
     {
       "id": "waijinshui",
@@ -240,8 +306,19 @@
           "claim": "正阳门为明清两代北京内城的正南门，旧称丽正门。",
           "title": "北京市人民政府 · 北京中轴线（正阳门）",
           "url": "https://www.beijing.gov.cn/renwen/zt/pwzz/index.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "正阳门城楼使用灰筒瓦，以绿色琉璃剪边，楼为重檐歇山顶。",
+          "title": "北京旅游网 · 北京中轴线，正阳门及箭楼",
+          "url": "https://www.visitbeijing.com.cn/article/48hLhyPXnHg"
         }
-      ]
+      ],
+      "roof": {
+        "material": "greyGreen",
+        "evidence": 2
+      },
+      "passages": 1
     },
     {
       "id": "qinian",
@@ -268,7 +345,11 @@
         115,
         26,
         18
-      ]
+      ],
+      "roof": {
+        "material": "blue",
+        "evidence": 1
+      }
     },
     {
       "id": "yongding",
@@ -292,8 +373,20 @@
           "claim": "现城楼为 2004 年复建，参照乾隆年间式样。",
           "title": "首都之窗 · 品味中轴",
           "url": "https://www.beijing.gov.cn/renwen/zt/pwzz/index.html"
+        },
+        {
+          "basis": "研究",
+          "claim": "城楼面阔五间，重檐歇山，灰筒瓦配绿琉璃剪边。",
+          "title": "北京市文物局 · 遗产日与中轴",
+          "url": "https://wwj.beijing.gov.cn/bjww/362760/362767/2020nwhhzrycr/10812184/index.html"
         }
-      ]
+      ],
+      "bays": 5,
+      "roof": {
+        "material": "greyGreen",
+        "evidence": 3
+      },
+      "passages": 1
     },
     {
       "id": "gulou",
@@ -304,13 +397,19 @@
         -315
       ],
       "text": "沿宫城继续向北，钟鼓楼负责都城报时。鼓楼在南，钟楼在北，标记着轴线的北端。",
-      "uncertain": "楼身色彩与尺度经过概括，暂未复原内部更鼓。",
+      "uncertain": "用砖石券洞与上层木构表现。尺度、色彩和柱网经过概括，暂未复原内部更鼓。",
       "evidence": [
         {
           "basis": "遗存",
           "claim": "两楼前后纵列，在明清承担报时职能。",
           "title": "首都之窗 · 品味中轴",
           "url": "https://www.beijing.gov.cn/renwen/zt/pwzz/index.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "鼓楼上部为木构，灰筒瓦配绿色琉璃剪边。下层为砖石券洞。",
+          "title": "北京市文物局 · 龙尾之曜，浅记北京鼓楼",
+          "url": "https://wwj.beijing.gov.cn/bjww/362760/362770/1757494/index.html"
         }
       ],
       "size": 1.2,
@@ -319,7 +418,11 @@
         0,
         40,
         17
-      ]
+      ],
+      "roof": {
+        "material": "greyGreen",
+        "evidence": 2
+      }
     },
     {
       "id": "zhonglou",
@@ -330,13 +433,19 @@
         -382
       ],
       "text": "从钟楼回望，鼓楼、景山和宫城沿中轴依次向南。钟声曾在城门开闭和日常作息中留下共同的时间刻度。",
-      "uncertain": "钟楼以通用楼阁体量表现，砖石结构和钟体仍待完善。",
+      "uncertain": "按清代重建的砖石钟楼表达。券洞、木栅和顶式为缩尺概括，未制作钟体和内部天井。",
       "evidence": [
         {
           "basis": "遗存",
           "claim": "北京中轴线北起钟鼓楼，南至永定门。",
           "title": "北京市文物局 · 北京中轴线",
           "url": "https://wwj.beijing.gov.cn/bjww/362771/362778/543394323/index.html"
+        },
+        {
+          "basis": "遗存",
+          "claim": "清乾隆时期重建的钟楼以砖石砌筑，重檐歇山，顶部黑琉璃瓦配绿琉璃剪边。",
+          "title": "北京市文物局 · 龙尾之曜，浅记北京鼓楼",
+          "url": "https://wwj.beijing.gov.cn/bjww/362760/362770/1757494/index.html"
         }
       ],
       "levels": 2,
@@ -344,7 +453,11 @@
         0,
         38,
         17
-      ]
+      ],
+      "roof": {
+        "material": "blackGreen",
+        "evidence": 2
+      }
     }
   ],
   "plan": {
