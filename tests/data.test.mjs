@@ -47,7 +47,7 @@ test('new settlements use all four seeded layouts, not a fixed allowlist', () =>
       period: '示例',
       summary: '示例',
       intro: '示例',
-      site: s,
+      site: { ...s, at: [0, 0], view: [0, 0, ...s.view.slice(2)] },
     })
     const proposal = { version: 1, cityId: next.id, action: 'new', city: next, reason: '新对象' }
     validateCatalog([...all, applyProposal(all, proposal)])
@@ -79,7 +79,7 @@ test('reject invalid sources, unsafe IDs and nonfinite dimensions', () => {
     'https://x.abc/#<x>',
   ])
     assert.equal(safeUrl(url), false)
-  assert.throws(() => validateSite({ ...s, evidence: [] }), /证据/)
+  assert.throws(() => validateSite({ ...s, evidence: [] }, c), /证据/)
   assert.throws(() => validateCity({ ...c, home: [1, 2, 3, NaN, 5, 6] }))
   assert.throws(() => validateCity({ ...c, sites: [s, s] }), /重复/)
   assert.throws(() =>
@@ -161,7 +161,7 @@ test('evidence table preserves each claim and escapes spreadsheet formulas', () 
 })
 
 test('every specific roof covering points to a claim at this site', () => {
-  const base = { ...s, kind: 'hall', levels: 1 }
+  const base = { ...s, kind: 'hall', levels: 1, at: [0, 0], view: [0, 0, ...s.view.slice(2)] }
   for (const evidence of [0, 0.5, s.evidence.length + 1, null, '3']) {
     assert.throws(() => validateSite({ ...base, roof: { material: 'grey', evidence } }), /依据/)
   }

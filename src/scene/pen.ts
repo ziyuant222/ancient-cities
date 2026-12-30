@@ -15,7 +15,9 @@ import { paint, finishes, lightState, type Textures, type Uniforms, type Finish 
 export { lightState, type Uniforms }
 type Transform = { x: number; y: number; z: number; a: number; s: number }
 export type LOD = { mesh: T.InstancedMesh; limit: number }
+type Extension = { update?: (camera: T.Camera) => void; dispose: () => void }
 export class Pen {
+  extensions: Extension[] = []
   group = new T.Group()
   infillGroup = new T.Group()
   infill = false
@@ -23,7 +25,7 @@ export class Pen {
   private clusters: T.InstancedMesh[] = []
   private wear?: T.DataTexture
   ground: Ground
-  skyline = new Skyline()
+  skyline: Skyline
   lanterns = new Lanterns()
   palette: Palette
   rng: () => number
@@ -40,10 +42,11 @@ export class Pen {
   constructor(
     public city: City,
     public uniforms: Uniforms,
-    textures?: Textures,
+    public textures?: Textures,
   ) {
     this.ground = new Ground(city)
-    if (textures) this.wear = wearMap(this.ground)
+    this.skyline = new Skyline(this.ground)
+    if (textures && !city.extent) this.wear = wearMap(this.ground)
     this.palette = themes[city.theme]
     this.rng = randomSource(city.seed)
     this.materials = Object.fromEntries(
@@ -136,7 +139,15 @@ export class Pen {
     const tier = this.tier
     // Partition the expensive, widely scattered batches so each frustum can
     // reject entire neighbourhoods, including in the water reflection.
-    const cell = shape === 'leaves' || shape === 'trunk' ? 132 : tier ? 180 : 0
+    const cell = this.city.extent
+      ? tier === 2
+        ? 80
+        : 228
+      : shape === 'leaves' || shape === 'trunk'
+        ? 132
+        : tier
+          ? 180
+          : 0
     const tile = cell ? Math.floor(x / cell + 0.5) + ':' + Math.floor(z / cell + 0.5) : 'all'
     const key = (this.infill ? 'infill:' : '') + shape + mat + tier + tile
     if (!this.batches.has(key))
@@ -222,6 +233,7 @@ export class Pen {
     this.batches.clear()
   }
   showNearby(camera: T.Camera) {
+    for (const layer of this.extensions) layer.update?.(camera)
     for (const mesh of this.clusters) {
       const s = mesh.boundingSphere!
       const near = s.center.distanceTo(camera.position) - s.radius < 158
@@ -233,6 +245,8 @@ export class Pen {
     }
   }
   dispose() {
+    for (const layer of this.extensions) layer.dispose()
+    this.extensions.length = 0
     this.group.traverse((m) => {
       if (m instanceof T.InstancedMesh) m.dispose()
     })

@@ -1,3 +1,5 @@
+import { yieldToRider } from './tang/passing'
+import { Crowd, tailor, type Citizen } from './tang/crowd'
 import { clothing, silk } from './people'
 import * as T from 'three'
 import type { Route } from '../types'
@@ -99,6 +101,8 @@ function color(c: string) {
 export class Activity {
   group = new T.Group()
   private actors: Actor[] = []
+  private crowd?: Crowd
+  private citizens: Citizen[] = []
   private body = new T.Object3D()
   private local = new T.Object3D()
   private world = new T.Matrix4()
@@ -118,6 +122,8 @@ export class Activity {
   private hull = boatHull()
   private batches: Record<string, T.InstancedMesh> = {}
   private time = -Infinity
+  private lastEye = new T.Vector3()
+  private offsets = new Float32Array(0)
   constructor(private pen: Pen) {
     const random = randomSource(pen.city.seed + 77)
     const routes = pen.ground.plan.routes ?? []
@@ -138,6 +144,13 @@ export class Activity {
           k: guard ? 1.05 : 0.88 + random() * 0.2,
         })
       }
+    }
+    if (pen.city.extent && pen.textures) {
+      this.offsets = new Float32Array(this.actors.length)
+      this.crowd = new Crowd(pen, this.group, this.actors.length)
+      this.citizens = this.actors.map((a, i) =>
+        tailor(12317 * i + a.kind * 191, a.route.kind === 'attendants', a.k),
+      )
     }
     const people = this.actors.filter(
       (a) => a.route.kind === 'walk' || a.route.kind === 'attendants',
@@ -621,28 +634,45 @@ export class Activity {
       }
     }
   }
+  cue(id: string, start: number) {
+    this.time = -Infinity
+    if (id === 'street') this.crowd?.caravan?.crossStreet()
+    if (id === 'horses' && this.crowd) return this.crowd.riders.timeAtBridge()
+    return start
+  }
   private frustum = new T.Frustum()
   private box = new T.Sphere()
   update(t: number, camera: T.Camera, low: boolean, still: boolean) {
-    if (!still && t - this.time < (low ? 1 / 26 : 1 / 52)) return
+    if (!still && t >= this.time && t - this.time < (low ? 1 / 26 : 1 / 52)) return
+    const dt = t - this.time
+    const continuous =
+      dt > 0 && dt < 0.284 && camera.position.distanceToSquared(this.lastEye) < (dt * 21.31) ** 2
+    const vx = continuous ? (camera.position.x - this.lastEye.x) / dt : 0
+    const vz = continuous ? (camera.position.z - this.lastEye.z) / dt : 0
+    if (!continuous) this.offsets.fill(0)
+    this.lastEye.copy(camera.position)
     this.time = t
     this.materials.foam.opacity = 0.34 - 0.232 * this.pen.uniforms.night.value
     this.frustum.setFromProjectionMatrix(
       this.world.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse),
     )
     for (const b of Object.values(this.batches)) b.count = 0
-    const clock = still ? 0 : t
-    for (const a of this.actors) {
+    const clock = t
+    this.crowd?.begin(clock, camera, low, this.frustum)
+    for (const [index, a] of this.actors.entries()) {
       const { route } = a
       const boat = route.kind === 'skiff' || route.kind === 'sail'
       const { x, z, yaw } = track(route, clock * a.speed + a.phase)
+      // Do the cheap plan-distance check before querying distant bridges.
+      const limit = boat ? 590 : low ? 282 : 404
+      if (Math.abs(x - camera.position.x) > limit || Math.abs(z - camera.position.z) > limit)
+        continue
       const y = boat ? 0.155 : this.pen.ground.height(x, z)
       if (y === null || (boat && !this.pen.ground.wet(x, z))) continue
       this.box.radius = boat ? 18 : 4
       this.box.center.set(x, y + 1, z)
       const distSq = camera.position.distanceToSquared(this.box.center)
-      if (distSq > (boat ? 590 : low ? 282 : 404) ** 2 || !this.frustum.intersectsSphere(this.box))
-        continue
+      if (distSq > limit ** 2 || !this.frustum.intersectsSphere(this.box)) continue
       if (boat) {
         this.base(
           x,
@@ -657,7 +687,29 @@ export class Activity {
         // Let passing figures step to one side instead of passing through the camera.
         let px = x,
           pz = z
-        if (distSq < 34 && route.kind === 'walk') {
+        let heading = yaw
+        if (this.crowd && route.kind === 'walk') {
+          if (distSq < 24 ** 2 && Math.abs(y - camera.position.y) < 3.25) {
+            const prev = this.offsets[index]
+            const avoid = yieldToRider(
+              x - camera.position.x,
+              z - camera.position.z,
+              yaw,
+              vx,
+              vz,
+              prev,
+              continuous ? dt : 0,
+            )
+            const ax = x + avoid * Math.cos(yaw),
+              az = z - avoid * Math.sin(yaw)
+            if (this.pen.ground.canStep(ax, az, y)) {
+              px = ax
+              pz = az
+              this.offsets[index] = avoid
+              if (continuous) heading += Math.atan2(avoid - prev, 1.46 * dt) * 0.587
+            } else this.offsets[index] = 0
+          } else this.offsets[index] = 0
+        } else if (distSq < 34 && route.kind === 'walk') {
           const dx = x - camera.position.x,
             dz = z - camera.position.z
           const push = Math.max(0, 1.726 - Math.hypot(dx, dz) * 0.425)
@@ -669,11 +721,40 @@ export class Activity {
             pz = z
           }
         }
+        if (this.crowd) {
+          if (route.kind === 'walk' && this.crowd.caravan) {
+            const side = this.crowd.caravan.clear(px, pz)
+            if (this.pen.ground.canStep(side.x, side.z, y)) {
+              px = side.x
+              pz = side.z
+            }
+          }
+          if (route.kind === 'walk') {
+            const side = this.crowd.riders.sidestep(px, pz)
+            if (this.pen.ground.canStep(side.x, side.z, y)) {
+              px = side.x
+              pz = side.z
+            }
+          }
+          const person = this.citizens[index]
+          this.crowd.place(
+            person,
+            px,
+            this.pen.ground.height(px, pz) ?? y,
+            pz,
+            heading,
+            distSq,
+            route.kind === 'attendants' ? 1 : 0,
+            low,
+          )
+          continue
+        }
         this.base(px, this.pen.ground.height(px, pz) ?? y, pz, yaw, a.k)
         this.walker(a, clock, distSq < 95 * 95)
       }
     }
     const [X, Z] = this.pen.city.home
+    this.crowd?.finish(camera, this.frustum, low)
     this.birds(clock, X, Z)
     for (const batch of Object.values(this.batches)) {
       batch.visible = batch.count !== 0
@@ -683,6 +764,7 @@ export class Activity {
     }
   }
   dispose() {
+    this.crowd?.dispose()
     for (const mesh of Object.values(this.batches)) mesh.dispose()
     for (const mat of Object.values(this.materials)) mat.dispose()
     for (const g of Object.values(this.people)) g.dispose()

@@ -1,3 +1,5 @@
+import { pagodaBody, imperialApproach } from './tang/monument'
+import { zhuqueBridges } from './tang/crossing'
 import { gate } from './gatehouse'
 import { bridgeMarket, timberArch } from './market'
 import { imperialTerrace } from './court'
@@ -362,6 +364,20 @@ function pagoda(p: Pen, f: Site, lake = false) {
         brick ? 'pine' : 'round',
         lake ? peakHeight(side * 18, 14 * j) - 4.6 : 0,
       )
+  if (brick && f.id === 'dayan' && p.city.extent) {
+    // Keep the same support and collision footprint in the headless plan.
+    // The detailed casing is a separate pickable architectural mesh.
+    const { x, y, z, s } = p.base
+    p.skyline.raise(
+      x - 10.55 * s,
+      z - 10.55 * s,
+      x + 10.55 * s,
+      z + 10.55 * s,
+      y + (n * h + 8.59) * s,
+    )
+    pagodaBody(p, n, h)
+    return
+  }
   for (let i = 0; i < n; i++) {
     const k = 1 - ((lake ? 0.38 : 0.57) * i) / n,
       w = (iron ? 14 : brick ? 21 : 15) * k,
@@ -491,6 +507,49 @@ function qinian(p: Pen) {
   p.add('spire', 0, 36, 0, 1.48, 3.33, 1.48, pal.gold)
 }
 function bridge(p: Pen, f: Site) {
+  if (p.city.extent && f.id === 'zhuque' && f.kind === 'five') return zhuqueBridges(p, f)
+  if (p.city.extent && f.id === 'yudao') {
+    for (const [offset, w] of [
+      [-128, 6.85],
+      [0, 17],
+      [129, 6.85],
+    ]) {
+      p.at(offset, 0, 0, 0, 1, () => {
+        const b = p.base
+        p.ground.bridges.push({
+          x: b.x,
+          z: b.z,
+          width: w * b.s,
+          len: 6.8 * b.s,
+          angle: b.a,
+          high: () => b.y + 0.391 * b.s,
+        })
+        imperialApproach(p, w, offset === -128)
+        p.box(0, 0.207, 0, w, 0.282, 6.81, '#82725c', 0, 'brick')
+        const n = Math.round(w / 0.81)
+        for (let j = 0; j < n; j++)
+          p.box(
+            w * ((j + 0.5) / n - 0.5),
+            0.363,
+            0,
+            w / n - 0.013,
+            0.069,
+            6.84,
+            '#a18f77',
+            0,
+            'stone',
+          )
+        for (const dir of sides) {
+          p.box(0, 0.122, dir * 2.18, w, 0.41, 0.76, '#735741', 0, 'brick')
+          p.box(dir * (w / 2 - 0.14), 0.473, 0, 0.241, 0.191, 6.79, '#786650', 0, 'stone')
+          p.at(dir * (w / 2 - 0.158), 0.517, 0, 0, 1, () =>
+            balustrade(p, 0, 0, 0, 6.74, Math.PI / 2),
+          )
+        }
+      })
+    }
+    return
+  }
   const isArch = f.kind === 'bow',
     multi = f.kind === 'five' || f.kind === 'seven',
     stone = f.kind === 'stone' || (multi && p.city.theme === 'capital'),
@@ -509,7 +568,7 @@ function bridge(p: Pen, f: Site) {
         angle: b.a,
         width: width * b.s,
         len: length * b.s,
-        high: (t) => (h(t) + 0.27) * b.s,
+        high: (t) => b.y + (h(t) + 0.27) * b.s,
       })
       if (isArch) {
         timberArch(p, length, h)
@@ -564,15 +623,21 @@ function bridge(p: Pen, f: Site) {
     })
   }
 }
+import { waterside } from './tang/shore'
 export function sight(p: Pen, f: Site) {
   p.site = f.id
-  p.at(f.at[0], 0, f.at[1], (f.angle ?? 0) * radians, f.size ?? 1, () => {
+  p.at(f.at[0], p.ground.elevation(...f.at), f.at[1], (f.angle ?? 0) * radians, f.size ?? 1, () => {
     const bays = f.bays ?? baysOf(f.kind) ?? 7
     switch (f.kind) {
       case 'palace':
         palace(p, bays, f.levels ?? 2)
         break
       case 'hall': {
+        if (p.city.extent && f.id === 'taiji') {
+          plinth(p, 79.5, 42.8, 3.93, 1)
+          p.at(0, 3.93, 0, 0, 1, () => hall(p, 57.2, 25.4, 11.1, bays, f.levels ?? 1))
+          break
+        }
         const taihe = p.city.id === 'beijing' && f.id === 'taihe'
         const h = taihe ? imperialTerrace(p) : 7
         if (!taihe) plinth(p, 82, 49, h, 3)
@@ -675,7 +740,8 @@ export function sight(p: Pen, f: Site) {
         break
       }
       case 'pavilion':
-        pavilion(p, 16)
+        if (p.city.extent && ['qujiang', 'taiye'].includes(f.id)) waterside(p, f)
+        else pavilion(p, 16)
         break
       case 'market':
         market(p)

@@ -3,6 +3,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import type { Pen } from './pen'
 import type { Point } from '../types'
 import { randomSource } from './geometry'
+import { countryside } from './tang/plains'
 
 const grain = `
 float hash(vec2 p){
@@ -39,8 +40,8 @@ export function hills(p: Pen) {
   }
   const vert: number[] = [],
     idx: number[] = []
-  const cols = 920,
-    rows = 56
+  const cols = p.city.extent ? 1216 : 920,
+    rows = p.city.extent ? 85 : 56
   for (let i = 0; i <= cols; i++) {
     const a = ((i % cols) / cols) * Math.PI * 2
     for (let j = 0; j <= rows; j++) {
@@ -61,7 +62,48 @@ export function hills(p: Pen) {
       const t = 1 - Math.exp(-s * 5.6)
       const rise = scale * (276 * s + 36) * (n * 1.06 + 0.002)
       const d = Math.max(0, Math.sin(31 * s + Math.sin(a * 5) * 1.5)) * 0.42 + 0.66
-      vert.push(x, j === 0 ? -4 : j === rows ? -36 : rise * d * t + noise(x * 0.4, z * 0.4) * 3, z)
+      if (p.city.extent) {
+        // The Qinling skyline belongs south of the city. Keep the northern
+        // Wei plain much lower and allow for the real distances in the fog.
+        const radial = Math.max(Math.abs(Math.sin(a)), Math.abs(Math.cos(a)))
+        const r0 = 6000 / radial
+        const v = Math.max(0, (j - 1) / (rows - 1))
+        const radius = j === 0 ? r0 - 125 : r0 + (43800 - r0) * v ** 1.771
+        const X = Math.sin(a) * radius,
+          Z = Math.cos(a) * radius
+        const k = T.MathUtils.smoothstep(radius, r0, r0 + 1867)
+        const apron = p.ground.elevation(X, Z) - 0.058
+        // East-west ranges are offset from the city, rather than concentric
+        // with the viewer. A few lower, broken ridges stand in front of the
+        // main divide and the northern Wei floodplain stays open.
+        const ridges = (cx: number, cy: number) => 1 - Math.abs(noise(cx, cy) * 2 - 1)
+        const warp = 4917 * (noise(X * 0.000063, Z * 0.000051) - 0.5)
+        const into = Z + 0.121 * X + warp
+        const spine = (at: number, sigma: number) => Math.exp(-(((into - at) / sigma) ** 2))
+        const rock =
+          0.44 * noise(X * 0.000137, Z * 0.000181) +
+          0.33 * ridges(X * 0.000399, Z * 0.000343) +
+          0.161 * noise(X * 0.000894, Z * 0.00073) +
+          0.069 * ridges(X * 0.00244, Z * 0.00098)
+        const undulation =
+          T.MathUtils.smoothstep(radius, 11000, 20930) *
+          n *
+          (213 + 420 * Math.abs(Math.sin(a)) ** 5)
+        const foothills =
+          undulation +
+          T.MathUtils.smoothstep(into, 13700, 21000) *
+            ((201 + 1520 * rock) * spine(22000, 3280) +
+              (356 + 1790 * rock) * spine(27860, 3730) +
+              (1007 + 1421 * rock) * spine(36340, 4730) +
+              198 * spine(41209, 6130))
+        const h = j === 0 ? apron - 28 : apron * (1 - k) + k * (16 + n * 33) + foothills
+        vert.push(X, h, Z)
+      } else
+        vert.push(
+          x,
+          j === 0 ? -4 : j === rows ? -36 : rise * d * t + noise(x * 0.4, z * 0.4) * 3,
+          z,
+        )
       const k = vert.length / 3 - 1
       if (i * j) idx.push(k - rows - 2, k - 1, k, k - rows - 2, k, k - rows - 1)
     }
@@ -81,15 +123,17 @@ export function hills(p: Pen) {
     vertexShader: `varying vec3 loc,form;void main(){loc=position;form=normal;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader: `varying vec3 loc,form;uniform vec3 mist,sun;uniform float wet,night;
   ${grain}
+  ${p.city.extent ? countryside : ''}
   void main(){
     vec3 V=loc-cameraPosition;
+    ${p.city.extent ? 'V*=.054;' : ''}
     vec3 N=normalize(form);
     if(N.y<0.)N=-N;
     float light=.32+.68*max(.0,dot(N,sun));
     float tufts=smoothNoise(loc.xz*.44)+.65*smoothNoise(loc.xz*.097)+.55*smoothNoise(loc.xz*.025);
     vec3 land=mix(vec3(.016,.037,.022),vec3(.26,.276,.124),.33*tufts)*light*(1.-night*.86);
     float thick=length(V)*.00227*(1.+wet*.32);
-    float lower=exp(-max(.0,loc.y)*.011);
+    float lower=exp(-max(.0,loc.y)*${p.city.extent ? '.00089' : '.011'});
     float t=1.-exp(-thick*thick*(.24+.62*smoothstep(.3,1.46,thick)));
     float extent=max(abs(loc.x),abs(loc.z));
     float nearEdge=1.-smoothstep(550.,710.,extent);
@@ -98,44 +142,83 @@ export function hills(p: Pen) {
     vec3 air=mix(vec3(.204,.287,.335)*(1.-night*.9),mist,.54+.42*lower);
     air=mix(air,mist,smoothstep(940.,2290.,length(V)));
     air=mix(air,mist*vec3(.49,.58,.71),1.-smoothstep(.51,1.74,thick));
-    gl_FragColor=vec4(mix(land,air,t),1.);
+    ${
+      p.city.extent
+        ? `
+      float altitude=smoothstep(72.,1580.,cameraPosition.y);
+      float veil=smoothstep(28.,997.,loc.y);
+      float farPeak=smoothstep(1052.,2010.,length(V));
+      float hillCountry=smoothstep(8300.,14500.,loc.z);
+      float heightVeil=mix(.04,.214,hillCountry)+.796*smoothstep(30.,1555.,loc.y);
+      float ridgeLight=clamp(.675*max(.0,dot(N,sun))+.32*tufts,0.,1.);
+      // Aerosols near the plain warm the bases of the hills. Ranges
+      // become bluer and less contrasty with distance above that layer.
+      vec3 slate=mix(vec3(.084,.123,.162),vec3(.226,.257,.271),ridgeLight);
+      vec3 vapour=mix(mist,vec3(.446,.49,.517),heightVeil*.806);
+      float openness=(.085+.53*veil+.094*altitude)*(1.-.61*farPeak);
+      openness+=.097*hillCountry*max(.0,1.-farPeak)*ridgeLight;
+      openness*=smoothstep(3.,287.,length(V));
+      float bank=daleNoise(loc.xz*.00033);
+      openness*=.94+.17*bank;
+      vec3 sky=mix(vapour,slate,min(.92,openness))*(1.-.893*night);
+      air=mix(mist,sky,clamp(.142*altitude+heightVeil,.0,1.));
+      t=1.;
+    `
+        : ''
+    }
+    vec3 panorama=mix(land,air,t);
+    ${
+      p.city.extent
+        ? `
+      float massif=smoothstep(8830.,22341.,length(loc.xz));
+      float overhead=smoothstep(1468.,7840.,cameraPosition.y);
+      vec3 plain=valley(loc,mist,night);
+      vec3 shoulder=mix(plain,panorama,clamp(massif+.412*veil*massif,0.,1.)*(1.-.66*overhead));
+      panorama=mix(shoulder,panorama,(1.-smoothstep(32.,1080.,cameraPosition.y))*
+          (1.-hillCountry*(1.-smoothstep(390.,971.,loc.y))));
+    `
+        : ''
+    }
+    gl_FragColor=vec4(panorama,1.);
     #include <colorspace_fragment>
   }`,
   })
   group.add(new T.Mesh(g, mat))
   return group
 }
-export function water(p: Pen, low: boolean) {
+type Basin = { height: number; polygons: Point[][] }
+let reflecting = false
+export function water(p: Pen, low: boolean, basin?: Basin) {
   const pos: number[] = [],
     idx: number[] = []
   const poly = (pts: Point[]) => {
     const shift = pos.length / 3
-    for (const [x, z] of pts) pos.push(x, -z, 0)
+    for (const [x, z] of pts) pos.push(x, -z, basin ? p.ground.elevation(x, z) - basin.height : 0)
     const tris = T.ShapeUtils.triangulateShape(
       pts.map(([x, z]) => new T.Vector2(x, -z)),
       [],
     )
     for (const tri of tris) idx.push(...tri.map((i) => shift + i))
   }
-  for (const l of p.ground.plan.lakes) poly(l)
-  for (const l of p.ground.ponds) poly(l)
-  for (const { a, b, dx, dz, length, w } of p.ground.streams) {
-    const u = (w * 0.5 * dz) / length,
-      v = (w * 0.5 * dx) / length
-    poly([
-      [a[0] - u, a[1] + v],
-      [a[0] + u, a[1] - v],
-      [b[0] + u, b[1] - v],
-      [b[0] - u, b[1] + v],
-    ])
-    for (const q of [a, b])
-      poly(
-        Array.from({ length: 18 }, (_, i) => [
-          q[0] + w * 0.5 * Math.cos((i * Math.PI) / 9),
-          q[1] + w * 0.5 * Math.sin((i * Math.PI) / 9),
-        ]),
-      )
-  }
+  for (const l of basin?.polygons ?? [...p.ground.plan.lakes, ...p.ground.ponds]) poly(l)
+  if (!basin)
+    for (const { a, b, dx, dz, length, w } of p.ground.streams) {
+      const u = (w * 0.5 * dz) / length,
+        v = (w * 0.5 * dx) / length
+      poly([
+        [a[0] - u, a[1] + v],
+        [a[0] + u, a[1] - v],
+        [b[0] + u, b[1] - v],
+        [b[0] - u, b[1] + v],
+      ])
+      for (const q of [a, b])
+        poly(
+          Array.from({ length: 18 }, (_, i) => [
+            q[0] + w * 0.5 * Math.cos((i * Math.PI) / 9),
+            q[1] + w * 0.5 * Math.sin((i * Math.PI) / 9),
+          ]),
+        )
+    }
   if (!idx.length) return
   const geo = new T.BufferGeometry()
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
@@ -172,7 +255,18 @@ export function water(p: Pen, low: boolean) {
     vec3 c=mix(bottom,refl*vec3(.82,.95,.935),.137+.74*f);
     float glint=pow(max(.0,dot(reflect(-sun,N),v)),490.);
     c+=vec3(1.,.76,.45)*glint*(2.6-2.12*night);
-    gl_FragColor=vec4(mix(c,mist,1.-exp(-pow(.00229*d,2.))),1.);
+    ${
+      basin
+        ? `
+     float grazing=smoothstep(.07,.42,f);
+     c+=vec3(.021,.029,.013)*(1.-night*.91)*(1.-grazing)*(.74+.53*s);
+     float altitude=max(0.,cameraPosition.y-here.y);
+     float farLight=1.-exp(-pow(d/(1140.+3.144*altitude),2.));
+     c=mix(c,vec3(.043,.117,.104)*(.8+.43*s)*(1.-.86*night),smoothstep(345.,1842.,altitude));
+     gl_FragColor=vec4(mix(c,mist,farLight),1.);
+    `
+        : 'gl_FragColor=vec4(mix(c,mist,1.-exp(-pow(.00229*d,2.))),1.);'
+    }
     #include <colorspace_fragment>
    }`,
   }
@@ -184,25 +278,54 @@ export function water(p: Pen, low: boolean) {
     shader,
   })
   surface.rotation.x = -Math.PI / 2
-  surface.position.y = 0.15
+  surface.position.y = 0.15 + (basin?.height ?? 0)
+  geo.computeBoundingBox()
+  const box = geo.boundingBox!
+  const bounds = new T.Box3(
+    new T.Vector3(box.min.x, surface.position.y, -box.max.y),
+    new T.Vector3(box.max.x, surface.position.y, -box.min.y),
+  )
   const mat = surface.material as T.ShaderMaterial
   mat.uniforms.sun = p.uniforms.sun
   mat.uniforms.mist = p.uniforms.mist
   mat.uniforms.seconds = p.uniforms.seconds
   mat.uniforms.night = p.uniforms.night
   const render = surface.onBeforeRender
+  // Seek, cuts, and portal jumps invalidate the previous projected reflection
+  // even inside the normal update interval. Track rotation for reverse angles.
   let last = -1
+  const eye = new T.Vector3(),
+    rotation = new T.Quaternion()
   surface.onBeforeRender = function (...args) {
     const camera = args[2],
       x = camera.position.x,
       z = camera.position.z
-    const close =
-      camera.position.y < 180 && (p.ground.wet(x, z, 260) || p.ground.plan.lakes.length > 0)
+    // A second basin must not recursively render the first basin.
+    if (reflecting) return
+    const close = basin
+      ? bounds.distanceToPoint(camera.position) < (low ? 238 : 376) &&
+        camera.position.y - surface.position.y < 161
+      : camera.position.y < 180 && (p.ground.wet(x, z, 260) || p.ground.plan.lakes.length > 0)
     const on = close
     mat.uniforms.reflects.value = on ? 1 : 0
-    if (on && (last <= 0 || p.uniforms.seconds.value - last > (low ? 0.094 : 0.049))) {
+    const now = p.uniforms.seconds.value
+    if (!on) last = -1
+    else if (
+      last <= 0 ||
+      now < last ||
+      now - last > (low ? 0.094 : 0.049) ||
+      eye.distanceToSquared(camera.position) > 1.44 ||
+      Math.abs(rotation.dot(camera.quaternion)) < 0.9994
+    ) {
+      eye.copy(camera.position)
+      rotation.copy(camera.quaternion)
       last = p.uniforms.seconds.value
-      render.apply(surface, args)
+      reflecting = true
+      try {
+        render.apply(surface, args)
+      } finally {
+        reflecting = false
+      }
     }
   }
 

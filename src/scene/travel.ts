@@ -27,6 +27,9 @@ export class Travel {
   pitch = 0
   speed = 0
   bank = 0
+  get height() {
+    return this.y - this.v.pen.ground.elevation(this.x, this.z)
+  }
   private desired = 0
   private climb = 0
   private stride = 0
@@ -73,13 +76,18 @@ export class Travel {
     this.mode = mode
     if (entry) {
       const [x, z, y, r, a, e] = entry
+      const bound = p.ground.extent - 13
       const distance = r * 0.69 * clamp((1.24 / camera.aspect) ** 0.64, 1, 1.96)
       this.yaw = a * radians
       this.pitch = -e * radians
-      this.x = clamp(x + Math.sin(this.yaw) * Math.cos(this.pitch) * distance, -487, 487)
-      this.z = clamp(z + Math.cos(this.yaw) * Math.cos(this.pitch) * distance, -487, 487)
+      this.x = clamp(x + Math.sin(this.yaw) * Math.cos(this.pitch) * distance, -bound, bound)
+      this.z = clamp(z + Math.cos(this.yaw) * Math.cos(this.pitch) * distance, -bound, bound)
       this.yaw = Math.atan2(this.x - x, this.z - z)
-      this.y = clamp(y - distance * Math.sin(this.pitch), 6, 245)
+      this.y = clamp(
+        y + p.ground.elevation(x, z) - distance * Math.sin(this.pitch),
+        6,
+        p.city.extent ? 2400 : 245,
+      )
     } else if (departure) {
       this.x = departure[0]
       this.z = departure[1]
@@ -93,7 +101,7 @@ export class Travel {
     } else {
       if (!entry) {
         this.pitch = -0.305
-        this.y = Math.max(this.y + 24, 32)
+        this.y = Math.max(this.y + 24, 32 + p.ground.elevation(this.x, this.z))
       }
       this.y = Math.max(this.y, p.skyline.floor(this.x, this.z, this.yaw))
       this.desired = this.y
@@ -140,7 +148,12 @@ export class Travel {
   }
   altitude(d: number) {
     if (this.mode === 'bird') {
-      this.desired = clamp(this.desired + d, 3.94, 264)
+      this.desired = clamp(
+        this.desired +
+          d * (this.v.pen.city.extent ? 1 + Math.max(0, this.height - 100) * 0.006 : 1),
+        3.94,
+        this.v.pen.city.extent ? 2400 : 264,
+      )
       this.flyingHome = false
     } else this.zoom = clamp(this.zoom - d * 0.026, 0.8, 1.45)
   }
@@ -196,7 +209,8 @@ export class Travel {
       c = v.camera
     if (power || rudder || lift) this.flyingHome = false
     this.clock += this.still.matches ? 0 : dt
-    const maxSpeed = fly ? (fast ? 42 : 18) : fast ? 14.1 : 6.17
+    const high = v.pen.city.extent ? clamp((this.height - 70) / 240, 0, 1) : 0
+    const maxSpeed = fly ? (fast ? 42 + high * 118 : 18 + high * 18) : fast ? 14.1 : 6.17
     this.speed = damp(
       this.speed,
       power * maxSpeed * (power < 0 ? 0.42 : 1),
@@ -214,15 +228,20 @@ export class Travel {
     if (fly) {
       const dx = -Math.sin(this.yaw) * move,
         dz = -Math.cos(this.yaw) * move
-      const X = clamp(this.x + dx, -493, 493),
-        Z = clamp(this.z + dz, -493, 493)
+      const bound = v.pen.ground.extent - 7
+      const X = clamp(this.x + dx, -bound, bound),
+        Z = clamp(this.z + dz, -bound, bound)
       if (Math.abs(move) > 0.0001 && Math.hypot(X - this.x, Z - this.z) < 0.1 * Math.abs(move)) {
         this.blocked = true
         this.speed = 0
       }
       this.x = X
       this.z = Z
-      this.desired = clamp(this.desired + lift * dt * (fast ? 32 : 15), 3.94, 264)
+      this.desired = clamp(
+        this.desired + lift * dt * (fast ? 32 + high * 120 : 15 + high * 36),
+        3.94,
+        v.pen.city.extent ? 2400 : 264,
+      )
       const g = v.pen.skyline
       const floor = g.floor(X, Z, this.yaw)
       let goal = floor
@@ -258,7 +277,7 @@ export class Travel {
       c.rotation.set(pitch, angle, -this.bank * 0.106 * sway, 'YXZ')
       this.bird.group.position.set(this.x, this.y, this.z)
       this.bird.pose(t, this.yaw, this.bank, this.climb, amount, !sway)
-      lens(v, 51.7 + amount * 6, 0.14)
+      lens(v, 51.7 + amount * 6, v.pen.city.extent ? clamp(this.height * 0.006, 0.17, 1.84) : 0.14)
       v.film.focus.value = 0
     } else {
       const bob = Math.sin(this.stride * 2) * 0.034 * amount * sway
@@ -276,7 +295,12 @@ export class Travel {
       )
       this.horse.group.position.set(this.x, this.y, this.z)
       this.horse.pose(t, this.stride, amount * sway, this.yaw, this.bank, this.slope)
-      lens(v, (61 + (c.aspect < 0.8 ? 7 : 0) + 4.1 * amount) / this.zoom, 0.058)
+      lens(
+        v,
+        ((v.pen.city.extent ? 54 : 61) + (c.aspect < 0.8 ? 7 : 0) + 4.1 * amount) / this.zoom,
+        0.058,
+      )
+      // Keep both the reins and the next intersection sharp while steering.
       v.film.focus.value = 0
     }
     let show = true
@@ -309,11 +333,13 @@ export class Travel {
       this.x,
       this.z,
       this.y,
-      fly ? Math.min(325, 106 + this.y * 1.87) : 72,
+      fly ? Math.min(v.pen.city.extent ? 5800 : 325, 106 + this.height * 1.87) : 72,
       this.yaw / radians,
       -this.pitch / radians,
     ]
-    v.fog.density = v.atmosphere.state.haze / (1 + Math.max(this.y - 58, 0) / 248)
+    v.fog.density = v.pen.city.extent
+      ? 0.98 / (1095 + Math.max(this.height, 0) * 5.47)
+      : v.atmosphere.state.haze / (1 + Math.max(this.y - 58, 0) / 248)
     v.pen.showNearby(c)
   }
 }

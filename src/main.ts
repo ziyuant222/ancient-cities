@@ -1,5 +1,7 @@
 import { header, proposalBar } from './ui/chrome'
 import { Viewer } from './scene/viewer'
+import { lens } from './scene/travel'
+import { sequence, compose, type Shot } from './scene/tang/journey'
 import { Navigation, sitePose, labelHeight } from './scene/navigation'
 import { cities } from './cities'
 import type { City, Site, Proposal, Pose } from './types'
@@ -32,7 +34,9 @@ let showLabels = false
 let detailed = query.get('view') !== 'landmarks'
 let draft: Proposal | undefined
 let lastPublished = city
-let tour: { index: number; swap: number; paused: boolean; remaining: number } | undefined
+let tour:
+  | { index: number; swap: number; paused: boolean; remaining: number; shot?: Shot; start?: number }
+  | undefined
 let v: Viewer
 let nav: Navigation
 let last = 0,
@@ -48,7 +52,11 @@ function urlFor(c: City, s?: Site) {
   u.search = ''
   u.searchParams.set('city', c.id)
   if (!detailed) u.searchParams.set('view', 'landmarks')
-  if (s) u.searchParams.set('site', s.id)
+  if (tour?.shot) {
+    u.searchParams.set('mode', 'cinema')
+    u.searchParams.set('shot', tour.shot.id)
+  } else if (nav?.overview) u.searchParams.set('mode', 'overview')
+  else if (s) u.searchParams.set('site', s.id)
   else if (nav?.mode === 'horse' || nav?.mode === 'walk') u.searchParams.set('mode', nav.mode)
   if (dark) u.searchParams.set('light', 'night')
   return u
@@ -64,7 +72,11 @@ function pinsForCity() {
     .join('')
   pins = Array.from(labels.children).map((el, i) => {
     const s = city.sites[i]
-    return { s, el: el as HTMLElement, pos: new Vector3(s.at[0], labelHeight(s), s.at[1]) }
+    return {
+      s,
+      el: el as HTMLElement,
+      pos: new Vector3(s.at[0], labelHeight(s) + v.pen.ground.elevation(...s.at), s.at[1]),
+    }
   })
 }
 function project() {
@@ -103,7 +115,8 @@ function project() {
       }
     }
   }
-  if (!quiet && pause.hidden) hud.update(nav, city, v.pose, dark, performance.now())
+  if (!quiet && pause.hidden)
+    hud.update(nav, city, v.pose, tour?.shot ? !!tour.shot.night : dark, performance.now())
 }
 function isMobile() {
   return innerWidth <= 760
@@ -134,13 +147,21 @@ function openPanel(s?: Site) {
   showPanel(city, s)
   stage.classList.add('expanded')
   offset()
-  showTitle()
   if (s) nav.fly(sitePose(s), 940)
+  showTitle()
 }
 function stopTour() {
   if (!tour) return
+  const cinema = !!tour.shot
   tour = undefined
   nav.drift = 0
+  if (cinema) {
+    v.film.focus.value = 0
+    lens(v, 45, 0.45)
+    nav.fly(current ? sitePose(current) : city.home, 0)
+    v.lighting(dark ? 1 : 0, 2)
+    showTitle()
+  }
   dock()
 }
 function pauseTour() {
@@ -150,12 +171,57 @@ function pauseTour() {
     nav.drift = 0
   } else {
     tour.swap = performance.now() + tour.remaining
-    nav.drift = reduce.matches ? 0 : 1.6
+    nav.drift = reduce.matches || tour.shot ? 0 : 1.6
   }
   tour.paused = !tour.paused
   dock()
 }
+function filmVisit(i = 0) {
+  if (city.id !== 'changan' || draft) return
+  if (modal.open) modal.close()
+  clean(false)
+  closePanel()
+  if (!detailed) {
+    detailed = true
+    v.setDetail(true)
+    tool('layers', 'layers', '切换图层')
+  }
+  nav.leaveWalk(false)
+  nav.overview = false
+  nav.clearKeys()
+  nav.animation = undefined
+  nav.drift = 0
+  i = (i + sequence.length) % sequence.length
+  const shot = sequence[i]
+  current = city.sites.find((s) => s.id === shot.site)
+  if (!current) {
+    stopTour()
+    return
+  }
+  const duration = shot.seconds * 1000
+  const start = v.activity.cue(shot.id, shot.time)
+  tour = {
+    index: i,
+    swap: performance.now() + duration,
+    paused: reduce.matches,
+    remaining: duration,
+    shot,
+    start,
+  }
+  v.lighting(shot.night, 2)
+  compose(v, shot, reduce.matches ? 0.5 : 0, true)
+  dock()
+  showTitle()
+}
 function visit(i: number) {
+  if (tour?.shot) {
+    const auto = !tour.paused,
+      hidden = quiet
+    filmVisit(i)
+    if (auto && tour.paused) pauseTour()
+    if (hidden) clean(true)
+    return
+  }
   const n = city.sites.length
   i = (i + n) % n
   current = city.sites[i]
@@ -175,7 +241,7 @@ function clean(on: boolean) {
   stage.classList.toggle('quietView', on)
   if (on) {
     closePanel()
-    stopTour()
+    if (!tour?.shot) stopTour()
   }
 }
 function menu(open: boolean) {
@@ -208,8 +274,8 @@ function dock() {
   const item = (id: string, glyph: SymbolName, title: string) =>
     `<button data-action="${id}">${icon(glyph, 19)}<span>${title}</span></button>`
   $('#dock').innerHTML = tour
-    ? `<div id="tour-text"><small>${String(tour.index + 1).padStart(2, '0')} / ${city.sites.length}　${esc(city.name)}</small><button data-go="${current!.id}">${esc(current!.name)} ${icon('next', 17)}</button><p>${esc(current!.text)}</p></div>
-   <div class="dockline">${item('prev', 'prev', '上一处')}${item('pause', tour.paused ? 'play' : 'pause', tour.paused ? '继续' : '暂停')}${item('next', 'next', '下一处')}${item('stop', 'x', '结束')}</div>`
+    ? `<div id="tour-text"><small>${String(tour.index + 1).padStart(2, '0')} / ${tour.shot ? sequence.length : city.sites.length}　${esc(city.name)}</small><button data-go="${current!.id}">${esc(tour.shot?.title ?? current!.name)} ${icon('next', 17)}</button><p>${esc(tour.shot?.detail ?? current!.text)}</p></div>
+   <div class="dockline">${item('prev', 'prev', '上一处')}${item('pause', tour.paused ? 'play' : 'pause', tour.paused ? '继续' : '暂停')}${item('next', 'next', '下一处')}${tour.shot ? `<button data-action="horse" aria-label="在此骑马" title="在此骑马 (F)">${horseIcon}<span>骑马</span></button>` : ''}${item('stop', 'x', '结束')}</div>`
     : mounted
       ? `<div class="instruments">
    <div class="gait">${modeIcon(air)} ${air ? '飞鸟' : '骑马'}<span id="aux"></span></div>
@@ -253,7 +319,7 @@ function ride(mode: 'horse' | 'bird', home = false) {
 }
 function saveShot() {
   v.shadows()
-  v.draw(performance.now())
+  v.draw(performance.now(), tour?.shot ? v.lights.seconds.value : undefined)
   canvas.toBlob((blob) => {
     if (!blob) {
       status('保存失败，请再试一次')
@@ -303,7 +369,10 @@ function preview(c: City, proposal: Proposal) {
       return
     }
     const { x, z, span } = mapFocus(added)
-    nav.fly([x, z, 3, Math.min(1390, Math.max(119, span * 1.59)), 18, 55], 770)
+    nav.fly(
+      [x, z, 3, Math.min(city.extent ? 14700 : 1390, Math.max(119, span * 1.59)), 18, 55],
+      770,
+    )
     return
   }
   const s = c.sites.find((s) => s.id === proposal.site?.id) ?? c.sites.at(-1)!
@@ -331,7 +400,7 @@ function action(key: string) {
   }
   switch (key) {
     case 'switch':
-      ride(nav.mode === 'bird' ? 'horse' : 'bird')
+      ride(tour?.shot || nav.mode === 'bird' ? 'horse' : 'bird')
       break
     case 'horse':
     case 'bird':
@@ -343,7 +412,7 @@ function action(key: string) {
       const profile = v.pen.city.home
       if (nav.mounted) {
         const t = nav.travel
-        const d = nav.mode === 'bird' ? Math.max(64, t.y * 1.59) : 47
+        const d = nav.mode === 'bird' ? Math.max(64, t.height * 1.59) : 47
         const pose: Pose = [
           t.x - d * Math.sin(t.yaw) * 0.78,
           t.z - d * Math.cos(t.yaw) * 0.78,
@@ -371,7 +440,7 @@ function action(key: string) {
        <button data-action="scene">${icon('art', 24)}<div><strong>街市演绎 ${detailed ? ' · 当前' : ''}</strong><span>查看完整街坊、人物、船只与景物。这些细节用于表现城市生活。</span></div>${icon('next')}</button>
        <button data-action="landmarks">${icon('place', 24)}<div><strong>地标复原 ${!detailed ? ' · 当前' : ''}</strong><span>隐藏批量生成的街坊和活动，比较地标、道路、水系和城墙的关系。各处形制仍有推演。</span></div>${icon('next')}</button>
        ${draft ? '' : `<button data-action="evidence">${icon('book', 24)}<div><strong>史料城图</strong><span>按考古、文献、研究或遗存筛选依据，逐处查阅判断与疑问。</span></div>${icon('next')}</button>`}
-       <p class="fine">各图层均为压缩的布局示意。直接点击地标查看来源。</p></div>`,
+       <p class="fine">各图层均含推演。直接点击地标查看来源。</p></div>`,
       )
       break
     }
@@ -388,6 +457,7 @@ function action(key: string) {
     case 'scene':
     case 'landmarks': {
       modal.close()
+      if (tour?.shot) stopTour()
       detailed = key === 'scene'
       if (!detailed && nav.mode !== 'vista') nav.fly(city.home, 540)
       v.setDetail(detailed)
@@ -412,7 +482,9 @@ function action(key: string) {
       modal.close()
       stopTour()
       closePanel()
+      current = undefined
       nav.planView()
+      showTitle()
       break
     case 'home':
       stopTour()
@@ -434,13 +506,19 @@ function action(key: string) {
       nav.interrupt()
       nav.fly(
         v.pose.map((n, i) =>
-          i === 3 ? Math.max(9, Math.min(1620, n * (key === 'in' ? 0.68 : 1.47))) : n,
+          i === 3
+            ? Math.max(9, Math.min(city.extent ? 34600 : 1620, n * (key === 'in' ? 0.68 : 1.47)))
+            : n,
         ) as Pose,
         270,
         false,
       )
       break
     case 'night':
+      if (tour?.shot) {
+        dark = !!tour.shot.night
+        stopTour()
+      }
       dark = !dark
       showTitle()
       stage.classList.toggle('dark', dark)
@@ -490,7 +568,12 @@ function action(key: string) {
         nav.enterWalk(current)
       }
       break
+    case 'cinema':
+      if (tour?.shot) stopTour()
+      else filmVisit()
+      break
     case 'tour':
+      if (tour?.shot) stopTour()
       visit(
         Math.max(
           0,
@@ -507,7 +590,8 @@ function action(key: string) {
       break
     case 'prev':
     case 'next': {
-      const i = city.sites.findIndex((s) => s === current) + (key === 'prev' ? -1 : 1)
+      const i =
+        (tour?.index ?? city.sites.findIndex((s) => s === current)) + (key === 'prev' ? -1 : 1)
       if (tour) visit(i)
       else openPanel(city.sites[(i + city.sites.length) % city.sites.length])
       break
@@ -538,12 +622,18 @@ function events() {
   nav.onNoGround = () => status('附近没有找到可通行的地面，请换个地点再试')
   nav.onPick = (id) => openPanel(city.sites.find((s) => s.id === id))
   nav.onInput = () => {
+    if (nav.overview) {
+      nav.overview = false
+      showTitle()
+    }
     stage.classList.add('still')
     restful = 0
-    if (tour && !tour.paused) pauseTour()
+    if (tour?.shot) stopTour()
+    else if (tour && !tour.paused) pauseTour()
   }
   document.addEventListener('click', (ev) => {
-    const el = (ev.target as Element).closest<HTMLElement>('[data-action],[data-go],[data-city]')
+    if (!(ev.target instanceof Element)) return
+    const el = ev.target.closest<HTMLElement>('[data-action],[data-go],[data-city]')
     if (!el) {
       if (ev.target === pause) menu(false)
       return
@@ -576,7 +666,7 @@ function events() {
       e.metaKey ||
       e.repeat ||
       modal.open ||
-      (e.target as HTMLElement)?.closest('input,textarea,select,[contenteditable]')
+      (e.target instanceof Element && e.target.closest('input,textarea,select,[contenteditable]'))
     )
       return
     if (e.key === 'Escape') {
@@ -611,6 +701,7 @@ function events() {
       KeyM: 'atlas',
       KeyL: 'list',
       KeyT: 'tour',
+      KeyC: 'cinema',
       KeyV: 'orbit',
       KeyF: 'switch',
       KeyH: 'hud',
@@ -649,6 +740,7 @@ function events() {
   window.addEventListener('resize', () => {
     v.resize()
     offset()
+    if (nav.overview) nav.planView(0)
   })
   document.addEventListener('fullscreenchange', () =>
     tool(
@@ -681,13 +773,20 @@ function events() {
   })
 }
 function frame(now: number) {
-  const dt = Math.min(0.07, (now - last) / 1000)
+  const elapsed = Math.max(0, now - last)
+  const dt = Math.min(0.07, elapsed / 1000)
   last = now
+  let sceneTime: number | undefined
   if (!modal.open && pause.hidden) {
     if (tour && !tour.paused && now > tour.swap) visit(tour.index + 1)
-    nav.update(now, dt)
+    if (tour?.shot) {
+      const { shot, paused, remaining, swap, start } = tour
+      const t = Math.max(0, shot.seconds - Math.max(0, paused ? remaining : swap - now) / 1000)
+      compose(v, shot, reduce.matches ? 0.5 : t / shot.seconds)
+      sceneTime = (start ?? 0) + (reduce.matches ? shot.seconds * 0.5 : t)
+    } else nav.update(now, dt)
   } else {
-    if (tour && !tour.paused) tour.swap += dt * 1000
+    if (tour && !tour.paused) tour.swap += elapsed
     nav.clearKeys()
   }
   if (restful && now > restful) {
@@ -698,8 +797,8 @@ function frame(now: number) {
     project()
     lastLabel = now
   }
-  v.lighting(dark ? 1 : 0, reduce.matches ? 1 : dt)
-  if (pause.hidden && !modal.open) v.draw(now)
+  if (!tour?.shot) v.lighting(dark ? 1 : 0, reduce.matches ? 1 : dt)
+  if (pause.hidden && !modal.open) v.draw(now, sceneTime)
   requestAnimationFrame(frame)
 }
 try {
@@ -712,11 +811,22 @@ try {
   if (query.get('mode') === 'bird' && current) ride('bird')
   if (query.get('walk') === '1' || query.get('mode') === 'walk') action('walk')
   if (query.get('mode') === 'vista' && nav.mounted) nav.fly(city.home, 0)
+  if (query.get('mode') === 'overview' && !current) {
+    nav.planView(0)
+    showTitle()
+  }
   if (dark) {
     v.lighting(1, 1)
     stage.classList.add('dark')
     tool('night', 'sun', '日景')
   }
+  if (query.get('mode') === 'cinema')
+    filmVisit(
+      Math.max(
+        0,
+        sequence.findIndex((s) => s.id === query.get('shot')),
+      ),
+    )
   if (query.get('hud') === '0') clean(true)
   if (query.has('contribute'))
     editor.open(city, current, query.get('contribute') === 'new' ? 'new' : undefined)
@@ -734,6 +844,7 @@ try {
     new Promise((resolve) => setTimeout(resolve, 9000)),
   ]).then(() => {
     requestAnimationFrame((t) => {
+      if (tour?.shot) tour.swap = t + tour.remaining
       if (modal.open) v.draw(t)
       frame(t)
       $('#loading').hidden = true

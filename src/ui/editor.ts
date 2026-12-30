@@ -1,5 +1,15 @@
 import type { City, Proposal, Site, Claim, Point } from '../types'
-import { canCover, roofMaterials, kinds, themes, basis, baysOf, levelsOf } from '../catalog.mjs'
+import {
+  span,
+  siteLimit,
+  canCover,
+  roofMaterials,
+  kinds,
+  themes,
+  basis,
+  baysOf,
+  levelsOf,
+} from '../catalog.mjs'
 import { applyProposal, parseProposal, revision } from '../validate.mjs'
 import { issueBody, starterCity } from '../shared.mjs'
 import {
@@ -71,7 +81,7 @@ const text = (data: FormData, key: string) =>
     .trim()
     .replace(/[\r\n]+/g, ' ')
 const uuid = () => Date.now().toString(36)
-function moveView(old: Site, next: Site) {
+function moveView(old: Site, next: Site, limit: number) {
   if (!old.view) return
   if (old.kind !== next.kind || old.angle !== next.angle || old.size !== next.size) {
     delete next.view
@@ -80,7 +90,7 @@ function moveView(old: Site, next: Site) {
   next.view = [...old.view]
   next.view[0] += next.at[0] - old.at[0]
   next.view[1] += next.at[1] - old.at[1]
-  if (Math.abs(next.view[0]) > 478 || Math.abs(next.view[1]) > 478) delete next.view
+  if (Math.abs(next.view[0]) > limit || Math.abs(next.view[1]) > limit) delete next.view
 }
 function getStored() {
   try {
@@ -146,6 +156,8 @@ export class Editor {
     const old = proposal?.city,
       s = old?.sites[0] ?? proposal?.site ?? (edit ? this.site : undefined)
     this.selected = s
+    const limit = siteLimit(isNew ? old : this.c),
+      half = span(isNew ? old : this.c)
     const id = s?.id ?? 'site-' + uuid()
     const at = s?.at ?? (isNew ? [0, 0] : [45, -45])
     const kind = s?.kind ?? 'hall'
@@ -173,7 +185,7 @@ export class Editor {
     <strong>在城图上点选位置</strong>
     <div id="map-edit"></div>
     <p class="fine">上北下南。城中心为原点，向东 X 增大，向南 Z 增大。此处是示意布局。</p>
-    <div class="two">${number('横坐标 X', 'x', at[0], -478, 478)}${number('纵坐标 Z', 'z', at[1], -478, 478)}</div>
+    <div class="two">${number('横坐标 X', 'x', at[0], -limit, limit)}${number('纵坐标 Z', 'z', at[1], -limit, limit)}</div>
     <div class="two">${number('建筑缩放', 'size', s?.size ?? 1, 0.3, 2)}${number('朝向角度', 'angle', s?.angle ?? 0, -360, 360)}</div>
     <div class="two" id="specific"></div>
     <div id="roof-choice">${select('屋面用材', 'roof', { '': '未考定 · 灰瓦示意', ...roofMaterials }, s?.roof?.material)}
@@ -195,6 +207,7 @@ export class Editor {
       const c = isNew
         ? {
             ...this.c,
+            extent: old?.extent,
             theme: control('theme').value as City['theme'],
             plan: old?.plan,
             sites: old?.sites.slice(1) ?? [],
@@ -208,7 +221,8 @@ export class Editor {
     control('z').oninput = draw
     $('#map-edit').onclick = (e) => {
       const r = $('#map-edit svg').getBoundingClientRect()
-      const value = (n: number) => String(Math.max(-478, Math.min(478, Math.round(n * 1000 - 500))))
+      const value = (n: number) =>
+        String(Math.max(-limit, Math.min(limit, Math.round((2 * n - 1) * half))))
       control('x').value = value((e.clientX - r.left) / r.width)
       control('z').value = value((e.clientY - r.top) / r.height)
       draw()
@@ -295,7 +309,7 @@ export class Editor {
       site.roof = { material: read('roof') as NonNullable<Site['roof']>['material'], evidence }
     } else delete site.roof
     if (this.selected && this.selected.kind !== site.kind) delete site.approach
-    if (this.selected) moveView(this.selected, site)
+    if (this.selected) moveView(this.selected, site, siteLimit(this.c))
     const p: Proposal = {
       version: 1,
       action: mode,

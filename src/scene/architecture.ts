@@ -1,3 +1,5 @@
+import { ridgePair } from './tang/ceramic'
+import { courtFacade } from './tang/monument'
 import { cityTile, roofFinish } from './craft'
 import type { Pen } from './pen'
 import { tint } from './geometry'
@@ -155,8 +157,10 @@ export function roof(
     rich ? p.palette.beam : p.palette.wood,
   )
   if (!rich) return
+  const curled = p.city.id === 'changan' && p.site && style === 'hip' && w >= 14.3
+  if (curled) ridgePair(p, ridge, y + h * 1.024, w, trim)
   for (const side of sides) {
-    if (style !== 'pyramid') {
+    if (!curled && style !== 'pyramid') {
       const x = side * ridge
       p.line([x - side * r, y + h * 1.04, 0], [x + side * r * 1.45, y + h * 1.23, 0], r * 1.2, trim)
       p.line(
@@ -234,7 +238,10 @@ export function hall(
 ) {
   const pal = p.palette,
     step = w / bays,
-    post = Math.min(0.92, step * 0.126),
+    post =
+      p.city.id === 'changan' && p.site === 'hanyuan' && w > 40
+        ? 0.7
+        : Math.min(0.92, step * 0.126),
     rise = Math.min(d * 0.34, w * 0.216)
   const core = d * 0.68
   const highQing = p.city.id === 'beijing' && p.site === 'taihe' && w > 40
@@ -246,7 +253,8 @@ export function hall(
     (p.city.id === 'bianjing' && p.site === 'xuande' && w < 14)
       ? 'halfHip'
       : 'hip'
-  const mainTang = p.city.id === 'changan' && p.site === 'hanyuan' && w > 40
+  const mainTang = p.city.id === 'changan' && ['hanyuan', 'taiji'].includes(p.site) && w > 40
+  if (mainTang) courtFacade(p, w, d, height, bays)
   if (!open) {
     p.box(0, height * 0.44, 0, w * 0.9, height * 0.88, core, tang ? '#d7c6a9' : pal.red, 0, 'clay')
     p.block(0, 0, w * 0.9, core)
@@ -289,10 +297,12 @@ export function hall(
       const x = -w / 2 + j * step,
         z = side * d * 0.49
       p.post(x, height * 0.433, z, post, height * 0.866, pal.red)
-      p.box(x, height * 0.828, z, post * 2, 0.64, post * 1.95, pal.gold)
+      p.box(x, height * 0.828, z, post * 2, 0.64, post * 1.95, tang ? pal.red : pal.gold)
       p.detail(1, () => {
-        p.post(x, 0.24, z, post * 1.6, 0.48, pal.stone)
-        p.post(x, 0.55, z, post * 1.36, 0.24, pal.wood)
+        if (!mainTang) {
+          p.post(x, 0.24, z, post * 1.6, 0.48, pal.stone)
+          p.post(x, 0.55, z, post * 1.36, 0.24, pal.wood)
+        }
         p.box(x, height * 0.9, z, post * 3, 0.5, post * 3, pal.beam)
         if (highQing) {
           p.box(x, height * 0.82, side * d * 0.532, post * 1.43, 0.46, 0.4, pal.beam)
@@ -307,7 +317,7 @@ export function hall(
             }
         }
         p.box(x, height * 0.947, z, post * 1.53, 0.44, post * 4.2, pal.red)
-        p.box(x, height * 0.98, z, post * 4, 0.36, post * 2.5, pal.gold)
+        p.box(x, height * 0.98, z, post * 4, 0.36, post * 2.5, tang ? pal.beam : pal.gold)
       })
       if (p.site)
         p.detail(1, () => {
@@ -343,7 +353,7 @@ export function hall(
             )
           }
         })
-      if (j === bays || open || (mainTang && side < 0)) continue
+      if (j === bays || open || mainTang) continue
       const u = x + step / 2
       if (highQing) {
         const face = side * (core * 0.5 + 0.174)
@@ -481,19 +491,41 @@ export function hall(
     roof(p, height * 1.06, w * 1.28, d * 1.38, rise * 0.79, c)
     p.box(0, height * 1.21, 0, w * 0.86, height * 0.62, d * 0.83, pal.red)
     p.box(0, height * 1.48, 0, w * 0.92, height * 0.16, d * 0.89, pal.beam)
-    p.box(0, height * 1.42, 0, w * 0.91, 0.19, d * 0.88, pal.gold)
+    p.box(0, height * 1.42, 0, w * 0.91, 0.19, d * 0.88, tang ? pal.red : pal.gold)
     p.detail(1, () => {
       for (const side of sides)
-        for (let j = 0; j <= bays; j++)
-          p.box(
-            (j / bays - 0.5) * w * 0.87,
-            height * 1.446,
-            side * d * 0.45,
-            0.64,
-            height * 0.21,
-            1.5,
-            pal.gold,
-          )
+        for (let j = 0; j <= bays; j++) {
+          const x = (j / bays - 0.5) * w * 0.87
+          if (tang) {
+            const z = side * d * 0.45
+            p.post(x, height * 1.377, z, post * 0.826, height * 0.247, pal.red)
+            for (let k = 0; k < 3; k++) {
+              const depth = post * (0.66 + 0.47 * k)
+              const y = height * (1.409 + 0.048 * k)
+              const span = post * (1.51 + 0.743 * k)
+              p.box(x, y, z + side * depth, span, height * 0.037, post * 0.55, pal.beam)
+              p.box(
+                x,
+                y,
+                z + side * depth * 0.65,
+                post * 0.4,
+                height * 0.053,
+                depth * 1.31,
+                pal.red,
+              )
+              for (const dir of sides)
+                p.box(
+                  x + dir * span * 0.398,
+                  y + 0.031 * height,
+                  z + side * depth,
+                  post * 0.39,
+                  height * 0.039,
+                  post * 0.56,
+                  pal.red,
+                )
+            }
+          } else p.box(x, height * 1.446, side * d * 0.45, 0.64, height * 0.21, 1.5, pal.gold)
+        }
     })
     roof(p, height * 1.57, w * 1.09, d * 1.17, rise * 1.14, c, cap)
   } else roof(p, height * 1.055, w * 1.28, d * 1.36, rise * (mainTang ? 1.26 : 1), c, cap)

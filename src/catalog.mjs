@@ -46,7 +46,14 @@ export const canCover = (kind) =>
   ].includes(kind)
 export const themes = { tang: '里坊城郭', song: '汴水市街', lake: '江南湖山', capital: '宫城中轴' }
 export const basis = ['考古', '文献', '研究', '遗存']
+// Cities with large plans use the same metric coordinates in the renderer, map and editor.
+export const span = (city) => city?.extent ?? 500
+export const siteLimit = (city) => span(city) - 22
 export const coords = [-478, 478]
+export const rangeNote = (city) =>
+  city?.extent
+    ? '按米游览 · 外郭约 9.72 × 8.65 公里。街坊位置和地势含推演。'
+    : '位置关系示意，距离已压缩。'
 export const kindsOfWays = ['road', 'avenue', 'river', 'wall', 'moat', 'causeway']
 export const kindsOfZones = [
   'ward',

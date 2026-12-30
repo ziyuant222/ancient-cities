@@ -78,6 +78,7 @@ export type City = {
   summary: string
   intro: string
   seed: number
+  extent?: number // half-width of the navigable square, in metres
   home: Pose
   walk: [number, number, number]
   sites: Site[]

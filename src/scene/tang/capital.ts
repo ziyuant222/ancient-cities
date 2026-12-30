@@ -1,0 +1,481 @@
+import type { Pen } from '../pen'
+import type { Zone } from '../../types'
+import { sight } from '../sights'
+import { insideLot } from '../plan'
+import { randomSource } from '../geometry'
+import { revision } from '../../validate.mjs'
+import { portalSize } from './gates'
+import { surfaceAtlas, layEarth } from './terrain'
+import { avenueside, verges } from './gutters'
+import { vigil } from './festival'
+import { shoreGallery, pondPlants } from './shore'
+import { air } from './air'
+import { Districts } from './districts'
+import { monastery, palacePrecinct, upperCourt, taijiCourt } from './courts'
+import { bazaar, type Shop } from './bazaar'
+
+const half = Math.PI * 0.5
+type Gap = [number, number, boolean?]
+type Wall = 'rampart' | 'boundary' | 'garden'
+
+// A gap replaces a stretch of wall. The opening, visible jambs and riding
+// collision are placed together, including on the oblique palace enclosure.
+function masonry(
+  city: Districts,
+  kind: Wall,
+  x: number,
+  z: number,
+  X: number,
+  Z: number,
+  d: number,
+  h: number,
+  gaps: Gap[],
+) {
+  const length = Math.hypot(X - x, Z - z),
+    a = Math.atan2(z - Z, X - x),
+    dx = (X - x) / length,
+    dz = (Z - z) / length
+  const slice = (l: number, r: number) => {
+    const n = Math.ceil((r - l) / 24)
+    if (r <= l + 0.06) return
+    const step = (r - l) / n
+    for (let j = 0; j < n; j++) {
+      const t = l + step * (j + 0.5)
+      city.place(
+        kind,
+        x + dx * t,
+        z + dz * t,
+        step + 0.08,
+        h,
+        d,
+        a,
+        0.46 + 0.042 * Math.cos((x + z + t) * 0.1),
+      )
+    }
+  }
+  let from = 0
+  for (const [offset, width, door] of gaps.sort((a, b) => a[0] - b[0])) {
+    if (offset < 0 || offset > length) continue
+    slice(from, offset - width / 2)
+    if (door)
+      city.place(
+        'portal',
+        x + dx * offset,
+        z + dz * offset,
+        width,
+        kind === 'rampart' ? h + 1.75 : 4.12,
+        d + 1.4,
+        a,
+      )
+    from = offset + width / 2
+  }
+  slice(from, length)
+}
+
+function precincts(city: Districts) {
+  const { p } = city
+  for (const e of p.ground.segments) {
+    if (e.kind !== 'wall') continue
+    const [x, z] = e.a,
+      [X, Z] = e.b
+    const holes: Gap[] = []
+    for (const f of p.city.sites) {
+      if (f.kind !== 'gate' || f.id === 'anren') continue
+      const a = f.at[0] - x,
+        b = f.at[1] - z
+      if (Math.abs(a * e.dz - b * e.dx) / e.length > 1.2) continue
+      holes.push([(a * e.dx + b * e.dz) / e.length, (portalSize(f.id)[0] - 0.12) * (f.size ?? 1)])
+    }
+    if (x === X && Math.abs(x) >= 4860)
+      for (const cross of [-1470, 431.7, 2688]) holes.push([Math.abs(cross - z), 24, true])
+    if (z === Z && z > 5400)
+      for (const cross of [-1460, 1460]) holes.push([Math.abs(cross - x), 24, true])
+    if (x === X && Math.abs(x) === 1410)
+      for (const cross of [-2285, -1470, -493]) {
+        const gap = Math.abs(cross - z)
+        if (holes.every(([center, width]) => Math.abs(center - gap) > width / 2 + 9))
+          holes.push([gap, 18, true])
+      }
+    if (x === X && Z < -4600 && z === -3200) holes.push([862, 17, true])
+    masonry(city, 'rampart', x, z, X, Z, e.w, e.w === 11 ? 8.5 : 7.1, holes)
+  }
+}
+
+function rim(city: Districts, zone: Zone, market = false) {
+  const [x, z, w, d] = zone.rect
+  const large = w > 800,
+    h = market ? 3.6 : 3.13
+  for (const side of [0, 1]) {
+    const ns: Gap[] = market
+      ? [
+          [w / 2 - 155, 18, true],
+          [w / 2 + 155, 18, true],
+        ]
+      : large
+        ? [[w / 2, 12, true]]
+        : []
+    if (!side && x === 80 && z === 1685) ns.push([13, 13])
+    const ew: Gap[] = market
+      ? [
+          [844 - z, 18, true],
+          [1176 - z, 18, true],
+        ]
+      : [[d / 2, 12, true]]
+    masonry(city, 'boundary', x, z + d * side, x + w, z + d * side, 2.66, h, ns)
+    masonry(city, 'boundary', x + w * side, z, x + w * side, z + d, 2.66, h, ew)
+  }
+}
+
+function grove(city: Districts, x: number, z: number, r: number) {
+  city.place('trees', x, z, r * 0.741, r, r * 0.74, city.p.rand(0, 6.283), city.p.rand())
+}
+
+// Separate four open cross-streets and narrow lanes from private courtyards.
+// 16 subdivisions are a planning pattern, not an inventory of excavated homes.
+function residential(city: Districts, zone: Zone) {
+  const [x, z, w, d] = zone.rect,
+    p = city.p
+  const court = zone.kind === 'court',
+    abbey = court && z === 3837 && x === 2016
+  if (abbey) {
+    monastery(city, zone)
+    return
+  }
+  if (court && z === -4242) {
+    upperCourt(city, zone)
+    return
+  }
+  if (!court) rim(city, zone)
+  const sites = p.city.sites.filter(
+    (f) =>
+      Math.abs(f.at[0] - x - w / 2) < w / 2 + 127 && Math.abs(f.at[1] - z - d / 2) < d / 2 + 127,
+  )
+  const nearTemple = !court && x > 1400 && x < 2010 && z > 3730 && z < 4200
+  const lotWidth = p.rand(41.5, 53),
+    lotDepth = p.rand(39, 57)
+  const nx = court
+    ? Math.max(1, Math.round(w / 138))
+    : 4 * Math.max(1, Math.round(w / (4 * lotWidth)))
+  const nz = court
+    ? Math.max(1, Math.round(d / 133))
+    : 4 * Math.max(1, Math.round(d / (4 * lotDepth)))
+  const large = w > 800,
+    alleyX = court ? 0 : large ? 12 : 5.3,
+    alleyZ = court ? 0 : 11
+  const pitch = (w - 15 - alleyX) / nx,
+    depth = (d - 15 - alleyZ) / nz
+  if (!court) {
+    // The large four-gate wards have a cross; the small two-gate
+    // wards retain an east-west street and a quieter inner lane.
+    city.lane(x, z + d / 2 - 7.5, w, 15)
+    city.lane(x + w / 2 - alleyX * 0.58, z + 3, alleyX * 1.16, d - 6)
+    for (const t of [0.25, 0.75]) {
+      city.lane(x + 8, z + d * t - 2.61, w - 16, 5.22)
+      city.lane(x + w * t - 2.64, z + 8, 5.28, d - 16)
+    }
+  }
+  // The central cross divides a ward, narrow service lanes subdivide each quarter.
+  // Keep a clear gap between neighbouring roofs without drawing identical square lots.
+  const spacing = pitch,
+    deep = depth
+  const density = p.rand(0.86, 0.994) - (z > 3680 && !court ? 0.25 : 0)
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      const X = x + 7.5 + spacing * (i + 0.5) + (i < nx / 2 ? 0 : alleyX),
+        Z = z + 7.5 + deep * (j + 0.5) + (j < nz / 2 ? 0 : alleyZ)
+      if (nearTemple && X > 1988 && X < 2486 && Z > 3806 && Z < 4334) continue
+      if (sites.some((f) => insideLot(f, X, Z, Math.max(deep, spacing) * 0.49))) continue
+      if (court) {
+        const W = p.rand(32, 51),
+          H = p.rand(7.2, 12.3)
+        city.place('court', X, Z - deep * 0.24, W, H, p.rand(16, 23), 0, p.rand(0.31, 0.88))
+        for (const dir of [-1, 1]) {
+          city.place(
+            'home',
+            X + spacing * 0.335 * dir,
+            Z + 6,
+            deep * 0.56,
+            5.5,
+            10,
+            -dir * half,
+            p.rand(),
+          )
+          city.place(
+            'court',
+            X + spacing * 0.226 * dir,
+            Z + deep * 0.336,
+            spacing * 0.31,
+            5.32,
+            11,
+            Math.PI,
+            p.rand(),
+          )
+          grove(city, X + dir * spacing * 0.161, Z + deep * 0.124, p.rand(8, 16))
+        }
+      } else if (p.rand() > density) {
+        if (p.rand() < 0.84) {
+          grove(city, X, Z, p.rand(6, 15))
+          grove(city, X - 9, Z + 3, p.rand(6, 11))
+          for (let k = 0; k < 3; k++)
+            grove(city, X + p.rand(-15, 15), Z + p.rand(-10, 10), p.rand(5.4, 12.4))
+        }
+      } else {
+        const mansion = p.rand() < 0.142
+        const theta = mansion ? 0 : p.rand(-0.017, 0.017)
+        const center = X + p.rand(-0.033, 0.033) * spacing
+        const style = p.rand(),
+          width = spacing * (mansion ? 0.544 : p.rand(0.403, 0.528))
+        const H = mansion ? p.rand(6.7, 8.3) : p.rand(3.57, 4.83)
+        city.place(
+          mansion ? 'loft' : 'home',
+          center,
+          Z - deep * 0.247,
+          width,
+          H,
+          Math.min(10.2, deep * 0.195),
+          theta,
+          style,
+        )
+        for (const dir of [-1, 1]) {
+          if (mansion || p.rand() > 0.204)
+            city.place(
+              'home',
+              center + dir * spacing * 0.311,
+              Z,
+              deep * p.rand(0.215, 0.31),
+              p.rand(3.26, 4.61),
+              Math.min(9.6, spacing * 0.15),
+              -dir * half,
+              style,
+            )
+          if (p.rand() < 0.618) {
+            const a = Z + deep * p.rand(-0.049, 0.113)
+            grove(city, center + dir * 0.143 * spacing, a, p.rand(5.8, 12.9))
+            if (p.rand() < 0.237)
+              grove(city, center + dir * 0.162 * spacing, a - 4.82, p.rand(4.66, 9.1))
+          }
+        }
+        if (mansion || p.rand() < 0.668)
+          city.place(
+            'home',
+            center,
+            Z + deep * 0.259,
+            spacing * 0.441,
+            p.rand(3.46, 4.01),
+            Math.min(8.4, deep * 0.13),
+            Math.PI,
+            style,
+          )
+        // One boundary per shared property line keeps alley openings clear.
+        if (mansion || i % 3 !== 1 || j % 4 === 0) {
+          city.place('garden', center, Z - deep * 0.391, spacing * 0.854, 2.04, 0.746)
+          for (const dir of [-1, 1])
+            city.place('garden', center + dir * spacing * 0.418, Z, deep * 0.772, 2.12, 0.673, half)
+        }
+      }
+    }
+}
+
+// New community parcels need not match the two large, surveyed markets.
+function parcel(city: Districts, zone: Zone) {
+  const [x, z, w, d] = zone.rect,
+    p = city.p
+  const shop = zone.kind === 'bazaar'
+  const nx = Math.max(1, Math.floor(w / 20)),
+    nz = Math.max(1, Math.floor(d / 21))
+  for (let i = 0; i < nx; i++)
+    for (let j = 0; j < nz; j++) {
+      const X = x + (w * (i + 0.5)) / nx,
+        Z = z + (d * (j + 0.5)) / nz
+      if (p.ground.busy(X, Z, Math.min(w / nx, d / nz) * 0.4)) continue
+      if (w < 10 || d < 10 || p.rand() < 0.18) grove(city, X, Z, p.rand(5.1, 9.5))
+      else
+        city.place(
+          shop ? 'front' : 'home',
+          X,
+          Z,
+          Math.min(15, (0.718 * w) / nx),
+          p.rand(3.6, 4.9),
+          Math.min(9, (d / nz) * 0.671),
+          0,
+          p.rand(),
+        )
+    }
+}
+function market(city: Districts, zone: Zone) {
+  const [x, z, w, d] = zone.rect,
+    p = city.p
+  rim(city, zone, true)
+  const laneX = [x, x + w / 2 - 155, x + w / 2 + 155, x + w]
+  const laneZ = [z, 844, 1176, z + d]
+  const shops: Shop[] = []
+  for (let i = 0; i < 3; i++)
+    for (let j = 0; j < 3; j++) {
+      const l = laneX[i],
+        t = laneZ[j],
+        r = laneX[i + 1],
+        b = laneZ[j + 1]
+      const row = (origin: number, from: number, to: number, sign: number, ns: boolean) => {
+        const length = to - from - 51,
+          count = Math.max(1, Math.floor(length / 14.7)),
+          pitch = length / count
+        for (let k = 0; k < count; k++) {
+          const u = from + 25.5 + pitch * (k + 0.5)
+          if (k === Math.floor(count / 2)) continue
+          const mass = origin + sign * (14.4 + p.rand(-0.26, 0.25))
+          const X = ns ? mass : u,
+            Z = ns ? u : mass,
+            ang = ns ? -half * sign : sign === 1 ? Math.PI : 0
+          const tall = p.rand() < (ns ? 0.44 : 0.27)
+          const W = p.rand(pitch - 3.46, pitch - 2.51),
+            H = p.rand(0.94, 1.064) * (tall ? 8.25 : 4.55)
+          const isMain =
+            Math.min(Math.abs(X + 2955), Math.abs(X - 2955)) < 137 && Math.abs(Z - 844) < 201
+          city.place(tall ? 'upper' : 'front', X, Z, W, H, 8, ang, p.rand(0.17, 0.844))
+          shops.push({ x: X, z: Z, w: W, h: H, angle: ang, upper: tall, main: isMain })
+        }
+      }
+      if (i) row(l, t, b, 1, true)
+      if (i !== 2) row(r, t, b, -1, true)
+      if (j) row(t, l, r, 1, false)
+      if (j !== 2) row(b, l, r, -1, false)
+      // A corner house is different from a linear shop: its upper gallery
+      // addresses both roads. The other corners leave space for shade trees.
+      for (const sx of [-1, 1])
+        for (const sz of [-1, 1]) {
+          const cornerX = sx === 1 ? l : r,
+            cornerZ = sz === 1 ? t : b
+          if (cornerX === x || cornerX === x + w || cornerZ === z || cornerZ === z + d) continue
+          const frontX = cornerX + sx * 16.63,
+            frontZ = cornerZ + sz * 16.57
+          if (sx === sz) {
+            const style = sx < 0 && cornerZ === 844
+            city.place(
+              'inn',
+              frontX,
+              frontZ,
+              14.08,
+              style ? 11.87 : 9.63,
+              12.44,
+              sx === 1 ? Math.PI : 0,
+              style ? 0.693 : 0.41,
+            )
+          } else {
+            city.place(
+              'loft',
+              frontX,
+              frontZ,
+              12.6,
+              sz === 1 ? 7.32 : 8.32,
+              9.77,
+              sx > 0 ? -half : half,
+              0.56,
+            )
+            grove(city, cornerX + sx * 10.95, cornerZ + sz * 10.91, sz === 1 ? 13 : 16)
+          }
+        }
+      const a = (r - l - 54) / 7
+      const s = (b - t - 56) / 10
+      for (let u = 0; u < 7; u++)
+        for (let v = 0; v < 10; v++) {
+          const X = l + 27 + a * (u + 0.5),
+            Z = t + 28 + s * (v + 0.5)
+          if (p.rand() < 0.16) {
+            grove(city, X, Z, p.rand(7.1, 14.5))
+            continue
+          }
+          city.place(
+            'home',
+            X,
+            Z - 6,
+            p.rand(16, 24),
+            p.rand(3.444, 5.09),
+            p.rand(8, 11.2),
+            0,
+            p.rand(),
+          )
+          if (p.rand() < 0.685)
+            city.place('home', X - 7, Z + 6, p.rand(10, 13), 3.79, 7.86, half, p.rand())
+          if (p.rand() > 0.43) grove(city, X + 9, Z + 4, p.rand(6.9, 13.7))
+          if (p.rand() < 0.71) city.place('garden', X, Z - 12.84, a * 0.885, 1.91, 0.51)
+          if (u % 2 === 1)
+            city.place('garden', X + a * 0.45, Z - 0.251, s * 0.867, 1.86, 0.48, half)
+          if (i === 1 && j < 2 && v > 3 && u > 3 && p.rand() < 0.14)
+            city.place('loft', X + 6, Z + 6, 11.4, 8, 7.1, Math.PI, 0.287)
+        }
+    }
+  bazaar(p, shops, x < 0)
+}
+
+function avenues(city: Districts) {
+  const { p } = city
+  for (const e of p.ground.segments) {
+    if (e.kind !== 'avenue' || e.w < 70) continue
+    const ns = e.dx === 0
+    const crossings = p.ground.segments.filter((s) => s.kind !== 'wall' && Boolean(s.dx) === ns)
+    for (let i = 58; i < e.length - 52; i += p.rand(13, 22)) {
+      const X = e.a[0] + (i * e.dx) / e.length,
+        Z = e.a[1] + (i * e.dz) / e.length
+      if (crossings.some((s) => Math.abs(ns ? Z - s.a[1] : X - s.a[0]) < s.w / 2 + 14)) continue
+      for (const sign of [-1, 1]) {
+        const n = sign * (e.w * 0.5 + (e.w === 127 ? 5.94 : -3) + p.rand(-0.64, 0.83))
+        const x = X + (ns ? n : 0),
+          z = Z + (ns ? 0 : n)
+        if (!p.city.sites.some((f) => insideLot(f, x, z, 9)) && !p.ground.inApproach(x, z, 4))
+          grove(city, x, z, p.rand(8.1, 14.74))
+      }
+    }
+  }
+}
+
+export function buildCapital(p: Pen) {
+  const g = surfaceAtlas(p)
+  const city = new Districts(p, g)
+  for (const f of p.city.sites) {
+    if (['xishi', 'dongshi'].includes(f.id)) continue
+    p.random(parseInt(revision([p.city.seed, f.id]), 36), () => sight(p, f))
+  }
+  shoreGallery(p)
+  p.infill = true
+  p.rng = randomSource(p.city.seed)
+  precincts(city)
+  p.random(p.city.seed + 251, () => palacePrecinct(city))
+  p.random(p.city.seed + 172, () => taijiCourt(city))
+  for (const zone of p.ground.plan.zones) {
+    const [x, z, w, d] = zone.rect
+    p.random(parseInt(revision([p.city.seed, x, z, zone.kind]), 36), () => {
+      if (zone.kind === 'house') parcel(city, zone)
+      else if (zone.kind === 'ward' || zone.kind === 'court') {
+        if (Math.min(w, d) < 137) parcel(city, zone)
+        else residential(city, zone)
+      } else if (zone.kind === 'bazaar') {
+        if (Math.abs(x + w / 2) === 3110 && z === 498.5 && w === 927 && d === 1031)
+          market(city, zone)
+        else parcel(city, zone)
+      } else if (zone.kind === 'garden' || zone.kind === 'park' || zone.kind === 'forest') {
+        for (let k = 0; k < (w * d) / 612; k++) {
+          const X = p.rand(x, x + w),
+            Z = p.rand(z, z + d)
+          if (
+            (Z < -4617 && Z > -4720 && X > 1947 && X < 2280) ||
+            p.ground.wet(X, Z, 5) ||
+            p.ground.inApproach(X, Z, 9) ||
+            p.city.sites.some((f) => insideLot(f, X, Z, 6))
+          )
+            continue
+          grove(city, X, Z, p.rand(5.7, 16.6))
+        }
+      }
+    })
+  }
+  vigil(p)
+  avenues(city)
+  avenueside(p)
+  verges(p)
+  pondPlants(p)
+  city.finish()
+  layEarth(p, g)
+  air(p)
+  p.infill = false
+  p.finish()
+}

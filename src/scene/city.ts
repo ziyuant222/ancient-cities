@@ -1,3 +1,4 @@
+import { buildCapital } from './tang/capital'
 import { groves } from './land'
 import { shore } from './shore'
 import { cityWall, wayFinish } from './craft'
@@ -315,6 +316,7 @@ function suburbs(p: Pen) {
   }
 }
 export function buildCity(p: Pen) {
+  if (p.city.extent) return buildCapital(p)
   p.box(0, -1.5, 0, 4000, 3, 4000, p.palette.earth, 0, 'turf')
   for (const s of p.city.sites) {
     const seed = parseInt(revision([p.city.seed, s.id]), 36)

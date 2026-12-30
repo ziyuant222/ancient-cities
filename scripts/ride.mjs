@@ -58,13 +58,20 @@ try {
         window.failures.push(['roof', t.x, t.z, t.y])
       if (t.mode === 'horse' && p.ground.height(t.x, t.z) === null)
         window.failures.push(['water', t.x, t.z])
-      window.frames.push(now)
+      if (!window.videosample) {
+        const original = window.v.film.draw
+        window.videosample = true
+        window.v.film.draw = function (...params) {
+          original.apply(this, params)
+          window.frames.push(performance.now())
+        }
+      }
       requestAnimationFrame(sample)
     }
     requestAnimationFrame(sample)
   })
   for (const [i, id, mid, end, min] of [
-    [1, 'changan', -274, -308, 7],
+    [1, 'changan', 865, 819, 17],
     [2, 'bianjing', 120, 78, 0.1],
     [3, 'linan', 32, -26, 0.1],
     [4, 'beijing', -78, -95, 6],
@@ -164,12 +171,21 @@ try {
         const gates =
           id === 'changan'
             ? [
-                [0, 361],
-                [132, -189],
+                [0, 5451.7, 8, 16],
+                [2110, -3200, (74.5 + 8.5) / 6, 24],
+                [0, 431.7, (65 + 6.5) / 6, 16],
               ]
-            : [[0, -177]]
-        for (const [x, z] of gates) for (const i of five) straight(x + (i * 71.5) / 6, z + 8, 0, 16)
-        return gates.length * 5
+            : [[0, -177, 71.5 / 6, 8]]
+        for (const [x, z, pitch, run] of gates)
+          for (const i of five) straight(x + i * pitch, z + run, 0, 2 * run)
+        if (id === 'changan') {
+          for (const x of [-14.15, 0, 13.95]) straight(x, -1666, 0, 28)
+          for (const x of [-1, 1]) straight(x * 58, 1667, -90 * x, 14)
+          for (const i of five) straight(17 * i, 1661, 0, 44)
+          straight(2110 - 34, -3709, 0, 75)
+          straight(2110 + 34, -3709, 0, 75)
+        }
+        return gates.length * 5 + (id === 'changan' ? 3 : 0)
       }
       return 0
     }, id)

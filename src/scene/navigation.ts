@@ -66,6 +66,7 @@ function fit(r: number, aspect: number) {
 }
 export class Navigation {
   mode: Mode = 'vista'
+  overview = false
   travel: Travel
   get mounted() {
     return this.mode === 'horse' || this.mode === 'bird'
@@ -212,8 +213,8 @@ export class Navigation {
       false,
     )
     for (const o of hit) {
-      if (o.instanceId === undefined) continue
-      const id = this.v.pen.siteOf.get(o.object)?.get(o.instanceId)
+      // A single joined building (e.g. Taiye) uses slot zero.
+      const id = this.v.pen.siteOf.get(o.object)?.get(o.instanceId ?? 0)
       if (id) return id
       if (o.distance > 4) break
     }
@@ -226,18 +227,20 @@ export class Navigation {
     }
     if (this.mode === 'walk') return
     const p = this.v.pose
-    p[3] = clamp(p[3] * factor, 9, 1680)
+    p[3] = clamp(p[3] * factor, 9, this.v.pen.city.extent ? 34600 : 1680)
     this.v.setPose(p)
   }
   pan(dx: number, dy: number) {
     const p = this.v.pose,
       k = (p[3] * 0.86) / this.v.canvas.clientHeight,
       a = p[4] * radians
-    p[0] = clamp(p[0] - k * (Math.cos(a) * dx + Math.sin(a) * dy), -485, 485)
-    p[1] = clamp(p[1] + k * (Math.sin(a) * dx - Math.cos(a) * dy), -485, 485)
+    const edge = this.v.pen.ground.extent - 15
+    p[0] = clamp(p[0] - k * (Math.cos(a) * dx + Math.sin(a) * dy), -edge, edge)
+    p[1] = clamp(p[1] + k * (Math.sin(a) * dx - Math.cos(a) * dy), -edge, edge)
     this.v.setPose(p)
   }
   fly(pose: Pose, ms = 1250, autoFit = true) {
+    this.overview = false
     this.leaveWalk(false)
     this.clearKeys()
     const from: Pose = [...this.v.pose],
@@ -250,14 +253,25 @@ export class Navigation {
       this.v.shadows()
     } else this.animation = { start: performance.now(), ms, from, to }
   }
-  planView() {
+  planView(ms = 1200) {
     this.fly(
-      [0, 0, 1, Math.min(1540, 1055 / Math.min(1, this.v.camera.aspect)), 0, 86],
-      1200,
+      [
+        0,
+        this.v.pen.city.extent ? 303 : 0,
+        1,
+        this.v.pen.city.extent
+          ? Math.min(34600, 14450 / Math.min(1, this.v.camera.aspect))
+          : Math.min(1540, 1055 / Math.min(1, this.v.camera.aspect)),
+        0,
+        86,
+      ],
+      ms,
       false,
     )
+    this.overview = true
   }
   go(mode: TravelMode, site?: Site, home = false, instant = false) {
+    this.overview = false
     this.clearKeys()
     this.animation = undefined
     const city = this.v.pen.city
@@ -333,6 +347,7 @@ export class Navigation {
   enterWalk(s?: Site) {
     const place = this.approach(s)
     if (!place) return this.onNoGround()
+    this.overview = false
     if (this.mounted) {
       this.travel.stop()
       this.mode = 'vista'
@@ -358,7 +373,14 @@ export class Navigation {
       t.stop()
       this.clearKeys()
       this.mode = 'vista'
-      this.v.setPose([t.x, t.z, t.y, 12, t.yaw / radians, 16])
+      this.v.setPose([
+        t.x,
+        t.z,
+        t.y - this.v.pen.ground.elevation(t.x, t.z),
+        12,
+        t.yaw / radians,
+        16,
+      ])
       this.onMode()
       if (restore) this.fly(this.before ?? this.v.pen.city.home, 850, false)
       return
@@ -394,7 +416,7 @@ export class Navigation {
     this.v.camera.rotation.set(this.pitch, this.yaw, 0, 'YXZ')
     this.v.camera.updateMatrixWorld()
     this.v.pose = [this.walkX, this.walkZ, 2, 46, this.yaw / radians, 0]
-    this.v.fog.density = 0.00268
+    this.v.fog.density = this.v.pen.city.extent ? 0.00113 : 0.00268
     this.v.pen.showNearby(this.v.camera)
   }
   update(now: number, dt: number) {
@@ -406,7 +428,9 @@ export class Navigation {
         e = t * t * (3 - 2 * t)
       const pose = a.to.map((v, i) => a.from[i] * (1 - e) + v * e) as Pose
       const distance = Math.hypot(a.to[0] - a.from[0], a.to[1] - a.from[1])
-      if (distance > 100) pose[2] += Math.sin(Math.PI * e) * Math.min(121, distance * 0.34)
+      if (distance > 100)
+        pose[2] +=
+          Math.sin(Math.PI * e) * Math.min(this.v.pen.city.extent ? 740 : 121, distance * 0.28)
       this.v.setPose(pose)
       if (t >= 1) {
         this.animation = undefined

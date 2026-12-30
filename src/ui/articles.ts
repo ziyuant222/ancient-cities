@@ -1,6 +1,6 @@
 import { atlas } from './map'
 import { head, cite, esc, icon, repo, openModal, $ } from './base'
-import { canCover, roofMaterials, kinds, levelsOf, baysOf } from '../catalog.mjs'
+import { rangeNote, canCover, roofMaterials, kinds, levelsOf, baysOf } from '../catalog.mjs'
 import type { City, Site } from '../types'
 export const serial = (n: number) => String(n + 1).padStart(2, '0')
 export const cityList = (c: City) =>
@@ -15,15 +15,15 @@ export function openAtlas(c: City) {
     `${head('城图　/　' + c.era, c.name + '城图')}
  <div class="map-cols"><div>
   ${atlas(c, 'full')}<div class="legend"><span>北 ↑</span><span>城垣</span><span>水域</span><span>林地</span><span>街坊</span></div>
-  <p class="fine">空间关系示意 · 距离已压缩，非实测地图</p></div>
-  <div class="map-menu"><button class="line-btn" data-action="overview">${icon('scan')} 三维全城鸟瞰</button><button class="line-btn" data-action="evidence">${icon('book')} 史料城图</button>${cityList(c)}</div></div>`,
+  <p class="fine">${rangeNote(c)}</p></div>
+  <div class="map-menu">${c.id === 'changan' ? `<button class="line-btn" data-action="cinema">${icon('play')} 镜头游长安　C</button>` : ''}<button class="line-btn" data-action="overview">${icon('scan')} 三维全城鸟瞰</button><button class="line-btn" data-action="evidence">${icon('book')} 史料城图</button>${cityList(c)}</div></div>`,
     'wide',
   )
 }
 export function info(c: City, s?: Site) {
   if (!s)
     return `${head(c.era + '　/　' + c.period, c.name + '城志')}<div class="body">
- <p>${esc(c.intro)}</p><div class="note">这是跨时段的复原示意。图上保留主要空间关系，城内距离、地形和街坊细节经过简化。点击地标查阅依据。</div>
+ <p>${esc(c.intro)}</p><div class="note">这是跨时段的复原示意。${rangeNote(c)}点击地标查阅依据。</div>
  ${(c.plan?.evidence ?? []).map((e) => `<section class="cite"><p><span>城图 · ${esc(e.basis)}</span>${esc(e.claim)}</p>${cite(e.url, e.title)}</section>`).join('')}
  <div class="row-title"><h3>地标册　${c.sites.length}</h3><button class="text-btn" data-action="atlas">查看城图 ${icon('map', 16)}</button></div>
  ${cityList(c)}
@@ -50,7 +50,7 @@ export function info(c: City, s?: Site) {
 export function help() {
   openModal(`${head('浏览指南', '如何游城')}<div class="body">
  <h3>骑马和飞鸟</h3><p>用 F 切换，W / S 进退，A / D 转向，拖动画面环顾，按住 Shift 加速。飞行时 E 上升、Q 下降，滚轮也能升降。选「骑马」降到附近空地。初次入城直接切换会从该城的推荐街道出发。</p>
- <p>手机上用左摇杆前行、转向，右侧按住箭头升降和加速。按 1 到 4 切城，或点左上角城名。M 打开城图，L 查地标，N 切昼夜，R 回到起点。H 隐藏信息，双击画面可以恢复。P 保存当前画面。</p>
+ <p>手机上用左摇杆前行、转向，右侧按住箭头升降和加速。按 1 到 4 切城，或点左上角城名。M 打开城图，长安可按 C 开始或结束镜头游览，T 逐处游览地标。L 查地标，N 切昼夜，R 回到起点。H 隐藏信息，双击画面可以恢复。P 保存当前画面。</p>
  <h3>自由观察 · V</h3><p>拖动旋转，滚轮或双指缩放。按住右键或 Shift 拖动平移，也可以双指平移。点击指南针朝北。</p>
  <h3>走上街道</h3><p>选择「步行」，用 WASD 或方向键控制移动，按住 Shift 加速，拖动画面环顾。手机上用左下摇杆移动。可以在地标详情选择从此步行。</p>
  <h3>图层与推演</h3><p>菜单中的复原图层可在街市演绎与地标复原之间切换。进入史料城图后可以按来源类别筛选、搜索，并在二维图上修改提案。</p>

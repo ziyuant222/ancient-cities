@@ -1,8 +1,10 @@
 import * as T from 'three'
+import { summerSky, cloudLayer } from './tang/clouds'
 import type { Uniforms } from './surfaces'
 
 // The camera writes linear light plus depth once. One small buffer carries both the
-// highlights (RGB) and an occlusion mask (A) for the sun. No image overlays.
+// highlights (RGB) and optical depth through sunlit air (A). The latter comes
+// from the same depth map and light-space transform as the visible shadows.
 const triangle = new T.BufferGeometry()
 triangle.setAttribute('position', new T.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3))
 const vertexShader = `varying vec2 st;
@@ -10,8 +12,9 @@ const vertexShader = `varying vec2 st;
 const header = `
  varying vec2 st;
  uniform sampler2D source,zBuffer,glow,lanterns;
+ uniform vec3 lightOrigin;
  uniform mat4 eye;
- uniform float night,bloom,wet,gain,visibility,focus,clockTime;
+ uniform float night,bloom,wet,gain,visibility,focus,clockTime,motes,forwardScatter;
  uniform vec2 px,clips,field,solar;
  float depthAt(vec2 xy){
   float z = texture2D(zBuffer,xy).x;
@@ -23,6 +26,27 @@ const header = `
 const threshold =
   header +
   `
+ uniform highp sampler2DShadow sunlight;
+ uniform mat4 solarProjection;
+ float scattering(vec2 xy){
+   vec3 direction=vec3((xy*2.-1.)*field,-1.);
+   float depth=min(81.,depthAt(xy));
+   float stride=depth/float(STEPS);
+   float sum=0.;
+   float d=rand(gl_FragCoord.xy);
+   vec3 stepLight=(solarProjection*vec4(direction*stride,0.)).xyz;
+   vec3 shadowPos=solarProjection[3].xyz+stepLight*d;
+   // Trace the view ray through the streets. Fall off across the light's
+   // finite footprint so that the limits of the shadow atlas stay invisible.
+   for(int i=0;i<STEPS;i++){
+     vec2 margin=abs(shadowPos.xy-.5);
+     float trans=texture(sunlight,shadowPos);
+     float outside=smoothstep(.34,.484,max(margin.x,margin.y));
+     sum+=mix(trans,.373,outside)*(1.-float(i)*stride*.0076);
+     shadowPos+=stepLight;
+   }
+   return sum*stride*.016;
+ }
  void main(){
    vec4 a=vec4(0.);
    for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
@@ -33,15 +57,19 @@ const threshold =
      a+=vec4(min(vec3(4.5),c)*(h/(h+.65)),smoothstep(460.,1440.,depthAt(p)));
    }
    gl_FragColor=a/9.;
+   if(motes>.0)gl_FragColor.a=scattering(st);
  }
 `
 const grade =
   header +
   `
+ ${cloudLayer}
+ uniform vec3 daySun;
  vec3 samplePoint(vec2 p){
    return vec3((p*2.-1.)*field,-1.)*depthAt(p);
  }
- float ambient(vec3 center,float dice){
+ float ambient(vec3 center,float dice,out vec3 worldNormal){
+   worldNormal=vec3(0.,1.,0.);
    float z=-center.z;
    if(z>260.)return 1.;
    vec2 x=vec2(px.x,0.),y=vec2(0.,px.y);
@@ -49,6 +77,7 @@ const grade =
    vec3 l=samplePoint(st+y)-center,r=center-samplePoint(st-y);
    vec3 n=cross(abs(u.z)<abs(d.z)?u:d,abs(l.z)<abs(r.z)?l:r);
    n*=inversesqrt(max(dot(n,n),1.e-19));
+   worldNormal=mat3(eye)*n;
    float h=dice*6.283185;
    vec2 v=vec2(cos(h),sin(h));
    float size=clamp(.79+z*.023,.12,4.98);
@@ -75,6 +104,15 @@ const grade =
    return b*.093;
  }
  vec3 shaft(float dice){
+   if(motes>.0){
+     vec2 sm=px*3.05;
+     float scatter=texture2D(glow,st).a*2.;
+     scatter+=texture2D(glow,st+sm).a+texture2D(glow,st-sm).a;
+     scatter+=texture2D(glow,st+vec2(sm.x,-sm.y)).a+texture2D(glow,st+vec2(-sm.x,sm.y)).a;
+     float v=length((solar-st)*vec2(field.x/field.y,1.));
+     float facing=exp(-v*2.)*visibility;
+     return motes*vec3(1.,.675,.431)*(.714+facing*3.24+forwardScatter*.812)*scatter*.0112;
+   }
    if(visibility<.005)return vec3(.0);
    vec2 dir=solar-st;
    float range=length(dir*vec2(field.x/field.y,1.));
@@ -87,6 +125,33 @@ const grade =
    vec3 sun=mix(vec3(1.,.666,.337),vec3(.48,.74,1.),night);
    return v*sun*(.081+.027*t);
  }
+ // Thin-lens approximation in metres. For a 24 mm gate, f / 1.7, the
+ // blur radius depends on the vertical field and the aperture-to-subject
+ // distance. Gather linear light before the film curve. A background pixel
+ // must not pick up a sharp foreground cheek, shoulder or foreground railing.
+ float defocus(float z){
+   float f=.012/field.y;
+   float radius=(.5*f*f)/(.024*1.7*max(.01,focus-f)*px.y);
+   return min(min(.0064/px.y,8.),radius*max(.0,abs(z-focus)/z-.078));
+ }
+ vec3 aperture(vec3 center,float z,float radius,float dice){
+   float angle=6.283185*(.5+.34*dice);
+   vec2 axis=vec2(cos(angle),sin(angle));
+   vec3 sum=center;
+   float total=1.;
+   for(int i=0;i<DISK;i++){
+     float scale=sqrt((float(i)+.57)/float(DISK));
+     vec2 q=st+px*axis*radius*scale;
+     float depth=depthAt(q);
+     float amount=defocus(depth);
+     float guard=smoothstep(-.21,-.042,(depth-z)/z);
+     float w=mix(smoothstep(.05,.68,amount-scale*radius+.56),1.,guard);
+     sum+=texture2D(source,q).rgb*w;
+     total+=w;
+     axis=mat2(-.73737,.67549,-.67549,-.73737)*axis;
+   }
+   return sum/total;
+ }
  vec3 rolloff(vec3 c) {
     c*=.795;
     return clamp((c*(2.51*c+.03))/(c*(2.43*c+.59)+.14),0.,1.);
@@ -96,16 +161,25 @@ const grade =
     vec3 P=samplePoint(st);
     vec3 image=texture2D(source,st).rgb;
     float z=-P.z;
-    float coc=focus>0.?clamp(abs(z-focus)/(z+.001)-.45,.0,1.):.0;
-    if(coc>.02){
-     vec2 d=px*coc*1.68;
-     image=(image*2.+texture2D(source,st+d).rgb+texture2D(source,st-d).rgb+
-       texture2D(source,st+d*vec2(1.,-1.)).rgb+texture2D(source,st+d*vec2(-1.,1.)).rgb)/6.;
+    float coc=focus>0.?defocus(z):.0;
+    if(coc>.37){
+      image=mix(image,aperture(image,z,coc,dice),smoothstep(.36,1.03,coc));
     }
-    float occlusion=ambient(P,dice);
+    // High frequency occlusion should not put the unfocused background
+    // back into focus after the blur.
+    vec3 surfaceN;
+    float occlusion=mix(ambient(P,dice,surfaceN),.967,.85*smoothstep(1.,4.4,coc));
     vec3 c=image*occlusion;
+    if(plain>.5&&z<17900.&&night<1.){
+      vec3 local=(eye*vec4(P,1.)).xyz;
+      vec2 sunHit=layerUV(local,daySun,clockTime);
+      float veil=cloudCover(sunHit);
+      float cloud=smoothstep(.518,.693,veil);
+      float farSky=1.-smoothstep(11200.,17900.,z);
+      c*=1.-vec3(.363,.323,.267)*cloud*farSky*(1.-night);
+    }
     if(night>.001 && z<320.){
-      vec3 W=(eye*vec4(P,1.)).xyz;
+      vec3 W=(eye*vec4(P,1.)).xyz-lightOrigin;
       vec4 fieldLight=texture2D(lanterns,.5+W.xz/1024.);
       float light=mix(fieldLight.r,fieldLight.g,smoothstep(.14,4.,W.y));
       light=mix(light,fieldLight.b,smoothstep(4.,9.,W.y));
@@ -113,11 +187,24 @@ const grade =
       float halo=light*(1.12+.04*sin(clockTime*3.51+W.x*.41)+.031*sin(clockTime*2.21-W.z*.24));
       halo*=night*night*(1.-smoothstep(14.,25.,W.y))*(1.-smoothstep(113.,320.,z));
       vec3 bronze=vec3(1.,.376,.079);
-      c+=halo*bronze*(vec3(.071)+.83*sqrt(max(c,vec3(.0))))*occlusion;
+      if(plain>.5){
+        // Recover a horizontal direction from the gradient of the ground
+        // light field. Keep a soft bounce on the shaded side of each figure.
+        vec2 uv=.5+W.xz/1024.;
+        vec2 dx=vec2(.00162,0.),dz=dx.yx;
+        vec2 grad=vec2(texture2D(lanterns,uv+dx).g-texture2D(lanterns,uv-dx).g,
+                       texture2D(lanterns,uv+dz).g-texture2D(lanterns,uv-dz).g);
+        vec3 lampDir=normalize(vec3(grad.x,.128,grad.y));
+        float edge=dot(surfaceN,lampDir);
+        halo*=.75+.78*max(edge,.0)-.32*max(-edge,.0);
+        c+=halo*bronze*(vec3(.017)+.92*sqrt(max(c,vec3(.0))))*occlusion;
+      }else{
+        c+=halo*bronze*(vec3(.071)+.83*sqrt(max(c,vec3(.0))))*occlusion;
+      }
     }
     float Y=luma(c);
     c=mix(vec3(Y),c,.96-.09*wet);
-    c+=halation()*(.32+.28*night)*bloom;
+    c+=halation()*(.32+(.28-.138*plain)*night)*bloom;
     c+=shaft(dice);
     c=rolloff(max(c*gain,vec3(.0)));
     // Subtle dye separation. Keep deep eaves legible, preserve lamp reds and sky detail.
@@ -141,10 +228,15 @@ export class Film {
   private clips = new T.Vector2()
   private field = new T.Vector2()
   private eye = new T.Matrix4()
+  lightOrigin = new T.Vector3()
   lanterns: { value: T.Texture | null } = { value: null }
   private px = new T.Vector2()
   private solar = new T.Vector2()
   private visibility = { value: 0 }
+  private sunlight = { value: null as T.Texture | null }
+  private motes = { value: 0 }
+  private forwardScatter = { value: 0 }
+  private solarProjection = new T.Matrix4()
   private pos = new T.Vector3()
   private dir = new T.Vector3()
   focus = { value: 0 }
@@ -165,13 +257,21 @@ export class Film {
       source: { value: this.capture.texture },
       eye: { value: this.eye },
       lanterns: this.lanterns,
+      lightOrigin: { value: this.lightOrigin },
       zBuffer: { value: this.capture.depthTexture },
       glow: { value: this.glow.texture },
       night: lights.night,
       bloom: { value: 1 },
       wet: lights.wet,
       visibility: this.visibility,
+      sunlight: this.sunlight,
+      solarProjection: { value: this.solarProjection },
+      motes: this.motes,
+      forwardScatter: this.forwardScatter,
       focus: this.focus,
+      daySun: lights.sun,
+      plain: lights.plain,
+      cloudField: { value: summerSky() },
       clockTime: lights.seconds,
       px: { value: this.px },
       clips: { value: this.clips },
@@ -182,7 +282,7 @@ export class Film {
     const make = (fragmentShader: string) => {
       const material = new T.ShaderMaterial({
         uniforms,
-        defines: { SAMPLES: low ? 6 : 12 },
+        defines: { SAMPLES: low ? 6 : 14, STEPS: low ? 9 : 18, DISK: low ? 12 : 24 },
         vertexShader,
         fragmentShader,
         depthTest: false,
@@ -205,7 +305,7 @@ export class Film {
     this.glow.setSize(Math.ceil(w / 4), Math.ceil(h / 4))
     this.px.set(1 / w, 1 / h)
   }
-  draw(scene: T.Scene, camera: T.PerspectiveCamera) {
+  draw(scene: T.Scene, camera: T.PerspectiveCamera, sun: T.DirectionalLight, nearGround = 0) {
     const renderer = this.renderer
     const k = Math.tan((camera.fov * Math.PI) / 360)
     this.eye.copy(camera.matrixWorld)
@@ -221,6 +321,10 @@ export class Film {
     renderer.info.reset()
     renderer.setRenderTarget(this.capture)
     renderer.render(scene, camera)
+    this.sunlight.value = sun.shadow.map?.depthTexture ?? null
+    this.solarProjection.multiplyMatrices(sun.shadow.matrix, camera.matrixWorld)
+    this.motes.value = this.sunlight.value ? nearGround * (1 - this.lights.night.value) : 0
+    this.forwardScatter.value = Math.max(0, d) ** 3
     renderer.setRenderTarget(this.glow)
     renderer.render(this.first, this.pass)
     renderer.setRenderTarget(null)

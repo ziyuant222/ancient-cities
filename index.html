@@ -38,6 +38,7 @@
       <div id="dusk"></div>
       <div id="labels"></div>
       <section id="hud" aria-label="游览信息">
+        <canvas id="city-span" hidden aria-label="外郭尺度"></canvas>
         <div id="caption"></div>
         <button id="bearing" data-action="north" aria-label="朝北" title="朝北">
           <canvas width="1000" height="116"></canvas>
@@ -87,7 +88,7 @@
           <div id="cityShelf"></div>
           <section id="view-tools" aria-label="游览工具"></section>
           <div class="pausefoot">
-            <span>场景经压缩与推演，距离仅供游览参考</span
+            <span>部分城图压缩距离，场景尺度仅供游览参考</span
             ><button data-action="help">操作说明</button>
           </div>
         </section>

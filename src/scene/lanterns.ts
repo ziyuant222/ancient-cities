@@ -27,22 +27,37 @@ export class Lanterns {
         : Math.min(3.21, size * Math.abs(e[5]) * 0.269)
     if (power > 0.11) this.sources.push({ x, y, z, power, infill })
   }
-  field(detail: boolean) {
-    if (this.grid && detail === this.detailed) return this.grid
+  origin = new T.Vector3()
+  readonly lightMap = { value: null as T.DataTexture | null }
+  field(detail: boolean, x = 0, y = 0, z = 0) {
+    const cx = Math.round(x / 384) * 384,
+      cz = Math.round(z / 384) * 384,
+      cy = Math.round(y / 4) * 4
+    if (
+      this.grid &&
+      detail === this.detailed &&
+      this.origin.x === cx &&
+      this.origin.z === cz &&
+      this.origin.y === cy
+    )
+      return this.grid
+    this.origin.set(cx, cy, cz)
     this.detailed = detail
     const data = (this.data ??= new Uint8Array(dim * dim * 4))
     data.fill(0)
     for (const light of this.sources) {
       if (!detail && light.infill) continue
-      const cx = dim * 0.5 + light.x - 0.5,
-        cz = dim * 0.5 + light.z - 0.5
+      if (Math.abs(light.x - this.origin.x) > 524 || Math.abs(light.z - this.origin.z) > 524)
+        continue
+      const cx = dim * 0.5 + light.x - this.origin.x - 0.5,
+        cz = dim * 0.5 + light.z - this.origin.z - 0.5
       const r = light.power > 4 ? 11 : 8
       const minX = Math.max(0, Math.ceil(cx - r)),
         maxX = Math.min(dim - 1, Math.floor(cx + r))
       const minZ = Math.max(0, Math.ceil(cz - r)),
         maxZ = Math.min(dim - 1, Math.floor(cz + r))
       for (let k = 0; k < 4; k++) {
-        const h = levels[k] - light.y
+        const h = levels[k] + this.origin.y - light.y
         if (Math.abs(h) > r) continue
         for (let i = minZ; i <= maxZ; i++) {
           const row = (i - cz) ** 2 + h * h
@@ -64,10 +79,12 @@ export class Lanterns {
       this.grid.minFilter = this.grid.magFilter = T.LinearFilter
       this.grid.name = '灯火'
     }
+    this.lightMap.value = this.grid
     this.grid.needsUpdate = true
     return this.grid
   }
   dispose() {
+    this.lightMap.value = null
     this.grid?.dispose()
   }
 }

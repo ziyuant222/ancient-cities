@@ -1,6 +1,7 @@
 import type { Site } from '../types'
 import type { Pen } from './pen'
 import { balustrade, corridor, hall, pavilion, roof, sides } from './architecture'
+import { portalSize, ramps, gateDetail, passages } from './tang/gates'
 import { tint } from './geometry'
 
 // Keep walls and the horse's footprint derived from the same plan.
@@ -196,10 +197,10 @@ export function gate(p: Pen, f: Site, bays: number) {
     return
   }
   if (song) p.palette = { ...before, red: '#a63c27', beam: '#8d3325', gold: '#cc8e66' }
+  const [baseW, d, standardDoor] = portalSize(p.city.extent ? f.id : '')
+  const door = standardDoor
   const pal = p.palette,
-    h = 10,
-    d = 14,
-    door = 5.5
+    h = 10
   const wumen = beijing && f.id === 'wumen' && n === 5
   const cityGate = beijing && ['zhengyang', 'yongding'].includes(f.id)
   const face = cityGate ? '#74716a' : song ? '#927f69' : pal.wall
@@ -210,13 +211,18 @@ export function gate(p: Pen, f: Site, bays: number) {
     ? 6 * 17 * 0.59 - door
     : beijing && f.id === 'tianan' && n === 5
       ? 6 * 17 * 0.68 - door
-      : 66
+      : baseW
   const width = (W - n * door) / (n + 1)
+  const entries = passages(p.city.extent ? f.id : '', n, W, door)
+  let end = -W / 2
   for (let i = 0; i <= n; i++) {
-    const x = -W / 2 + width / 2 + i * (width + door)
-    pier(p, x, 0, width, d, h, face, mat)
-    if (i === n) continue
-    const X = x + width / 2 + door / 2
+    const start = i < n ? entries[i].x - entries[i].door * 0.5 : W / 2
+    pier(p, (start + end) * 0.5, 0, start - end, d, h, face, mat)
+    if (i === n) break
+    const { x: X, door } = entries[i]
+    end = X + door * 0.5
+    if (p.city.extent && f.id === 'chengtian')
+      p.box(X, 0.073, 0, door, 0.101, d + 0.22, '#95826a', 0, 'ashlar')
     if (beijing) {
       if (wumen) {
         const central = i > 0 && i < n - 1
@@ -233,7 +239,8 @@ export function gate(p: Pen, f: Site, bays: number) {
       p.box(end, 3.56, 0, 0.34, 7.12, d + 0.34, wood)
       p.detail(1, () => {
         if (tang) {
-          for (let j = 0; j < 9; j++) p.post(end, 3.48, 13.65 * (j / 8 - 0.5), 0.41, 6.96, wood)
+          for (let j = 0; j <= Math.ceil(d / 1.6); j++)
+            p.post(end, 3.48, (d - 0.221) * (j / Math.ceil(d / 1.6) - 0.5), 0.418, 6.96, wood)
         } else if (song) {
           // Open leaves folded against the jambs.
           p.box(end - s * 0.16, 3.61, 3.52, 0.23, 6.98, 4.12, wood, 0, 'lacquer')
@@ -252,20 +259,35 @@ export function gate(p: Pen, f: Site, bays: number) {
                 'bronze',
               )
         }
-        for (const z of [-6.92, 6.92]) p.box(end, 3.62, z, 0.57, 7.24, 0.51, wood)
+        for (const z of [-d / 2 + 0.08, d / 2 - 0.08]) p.box(end, 3.62, z, 0.57, 7.24, 0.51, wood)
       })
     }
-    for (let j = -2; j <= 2; j++) p.box(X, 6.99, 3.52 * j, door + 0.62, 0.38, 0.44, wood)
+    for (let j = -2; j <= 2; j++)
+      p.box(X, 6.99, (d * 0.25 + 0.02) * j, door + 0.62, 0.38, 0.44, wood)
   }
   p.box(0, h, 0, W + 0.56, 0.57, d + 0.58, pal.stone)
-  const w = Math.min(48, bays * 5.15)
+  if (p.city.extent) {
+    ramps(p, f, W, d, h)
+    gateDetail(p, f, d, entries)
+  }
+  const w = Math.min(f.id === 'danfeng' ? 57 : 48, bays * (f.id === 'danfeng' ? 6.25 : 5.15))
   if (cityGate && (f.levels ?? 2) > 1) {
     p.at(0, h + 0.29, 0, 0, 1, () => hall(p, w, 12.6, 6.51, bays, 1))
     p.at(0, h + 7.94, 0, 0, 1, () => hall(p, w * 0.917, 11.42, 5.54, bays, 2))
-  } else p.at(0, h + 0.29, 0, 0, 1, () => hall(p, w, 11.9, 7.57, bays, f.levels ?? 2))
+  } else
+    p.at(0, h + 0.29, 0, 0, 1, () =>
+      hall(
+        p,
+        w,
+        f.id === 'danfeng' ? 21.3 : 11.9,
+        f.id === 'danfeng' ? 9.86 : 7.57,
+        bays,
+        f.levels ?? 2,
+      ),
+    )
   for (const s of sides)
     p.detail(1, () =>
-      balustrade(p, 0, h + 0.3, s * 7.08, song ? 39 : W, 0, song ? pal.red : pal.stone),
+      balustrade(p, 0, h + 0.3, s * (d / 2 + 0.08), song ? 39 : W, 0, song ? pal.red : pal.stone),
     )
   if (wumen) {
     wings(p, 2 * (width + door), door, face)

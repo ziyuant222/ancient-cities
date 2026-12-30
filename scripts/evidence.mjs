@@ -1,3 +1,4 @@
+import { rangeNote } from '../src/catalog.mjs'
 // A row describes a sourced claim. Its coordinates refer to the narrative scene, not the earth.
 export function evidenceRows(cities) {
   const rows = []
@@ -14,7 +15,7 @@ export function evidenceRows(cities) {
         claim: source.claim,
         title: source.title,
         url: source.url,
-        uncertain: s?.uncertain ?? '城图仅表示空间关系，距离已压缩。',
+        uncertain: s?.uncertain ?? rangeNote(c),
         license: 'CC-BY-4.0',
       })
     for (const e of c.plan?.evidence ?? []) add(e)

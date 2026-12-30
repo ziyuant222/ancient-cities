@@ -5,10 +5,32 @@ import type { Point } from '../types'
 
 // Elevations come from the same instanced geometry as the rendered city. Include the
 // eaves, defensive walls and trees; a navigable gate is still solid to a descending bird.
-const dim = 526
-const index = (n: number) => clamp(Math.floor(n * 0.5 + dim * 0.5), 0, dim - 1)
+// Allocate 128 m tiles on demand, retaining 2 m precision across a metro-sized plan.
+const index = (n: number) => Math.floor(n * 0.5)
 export class Skyline {
-  private peaks = new Float32Array(dim * dim)
+  private pages = new Map<number, Float32Array>()
+  constructor(private ground?: Ground) {}
+  raise(x0: number, z0: number, x1: number, z1: number, h: number) {
+    const a = index(x0),
+      b = index(z0),
+      c = index(x1),
+      d = index(z1)
+    for (let j = b >> 6; j <= d >> 6; j++)
+      for (let i = a >> 6; i <= c >> 6; i++) {
+        const key = j * 1024 + i
+        let tile = this.pages.get(key)
+        if (!tile) {
+          tile = new Float32Array(4096)
+          this.pages.set(key, tile)
+        }
+        const left = Math.max(a, 64 * i) - 64 * i,
+          right = Math.min(c, 64 * i + 63) - 64 * i
+        for (let v = Math.max(b, 64 * j); v <= Math.min(d, 64 * j + 63); v++) {
+          const row = (v & 63) * 64
+          for (let k = row + left; k <= row + right; k++) if (h > tile[k]) tile[k] = h
+        }
+      }
+  }
   record(m: Matrix4, roof: boolean, tree: boolean) {
     const b = m.elements
     const h =
@@ -18,15 +40,15 @@ export class Skyline {
     if (h < 1.9) return
     const w = (Math.abs(b[0]) + Math.abs(b[4]) + Math.abs(b[8])) * (tree ? 0.57 : 0.5) + 0.53
     const d = (Math.abs(b[2]) + Math.abs(b[6]) + Math.abs(b[10])) * (tree ? 0.57 : 0.5) + 0.53
-    const x0 = index(b[12] - w),
-      x1 = index(b[12] + w),
-      z0 = index(b[14] - d),
-      z1 = index(b[14] + d)
-    for (let j = z0; j <= z1; j++)
-      for (let k = x0 + j * dim; k <= x1 + j * dim; k++) if (h > this.peaks[k]) this.peaks[k] = h
+    this.raise(b[12] - w, b[14] - d, b[12] + w, b[14] + d, h)
   }
   at(x: number, z: number) {
-    return this.peaks[index(z) * dim + index(x)]
+    const u = index(x),
+      v = index(z)
+    return Math.max(
+      this.ground?.elevation(x, z) ?? 0,
+      this.pages.get((v >> 6) * 1024 + (u >> 6))?.[(v & 63) * 64 + (u & 63)] ?? 0,
+    )
   }
   floor(x: number, z: number, yaw: number) {
     let safe = 3.8

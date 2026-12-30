@@ -4,9 +4,13 @@
 
 在四座古城里，跟随白鹤掠过屋脊，按 **F** 换到马背上。走近含元殿的龙尾道，过汴京虹桥看沿河铺面，等御街点灯，抬头看太和殿的额枋。点开附近的地标，可以查到哪些细节有据可依，哪些仍待考订。
 
-[四城实机演示 · 33 秒](https://ziyuant222.github.io/ancient-cities/tour.mp4)　按每秒 24 帧从游览场景取样剪接，保留 HUD，静音。游城时不会自动下载这段视频。
+**唐长安**　[23 镜实时游览](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema) · [骑马进西市](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=horse) · [全城鸟瞰](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=overview) · [安福门观灯](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dance) · [复原笔记与镜头索引](docs/changan.md)
 
-| [唐长安 · 含元殿](https://ziyuant222.github.io/ancient-cities/?city=changan) | [北宋汴京 · 虹桥](https://ziyuant222.github.io/ancient-cities/?city=bianjing) |
+[![从西市东北十字街看长安](docs/images/changan-market.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema)
+
+[长安实机短片 · 75 秒](https://ziyuant222.github.io/ancient-cities/changan.mp4) · [四城实机演示 · 33 秒](https://ziyuant222.github.io/ancient-cities/tour.mp4)　按每秒 24 帧从游览场景取样剪接，保留 HUD，静音。游城时不会自动下载这段视频。
+
+| [唐长安 · 西市](https://ziyuant222.github.io/ancient-cities/?city=changan) | [北宋汴京 · 虹桥](https://ziyuant222.github.io/ancient-cities/?city=bianjing) |
 | --- | --- |
 | [![唐长安](docs/images/changan.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan) | [![北宋汴京](docs/images/bianjing.jpg)](https://ziyuant222.github.io/ancient-cities/?city=bianjing) |
 | [南宋临安 · 雷峰塔](https://ziyuant222.github.io/ancient-cities/?city=linan) | [明清北京 · 太和殿](https://ziyuant222.github.io/ancient-cities/?city=beijing) |
@@ -14,19 +18,19 @@
 
 | 城市与入口 | 游览线索 | 地标 | 开放数据 |
 | --- | --- | ---: | --- |
-| [唐长安](https://ziyuant222.github.io/ancient-cities/?city=changan) | 含元殿、朱雀大街五桥、东西两市 | 8 | [changan.json](cities/changan.json) |
+| [唐长安](https://ziyuant222.github.io/ancient-cities/?city=changan) | 西市、朱雀大街五桥、含元殿、太液池、安福门 | 17 | [changan.json](cities/changan.json) |
 | [北宋汴京](https://ziyuant222.github.io/ancient-cities/?city=bianjing) | 虹桥、州桥与汴河水门 | 8 | [bianjing.json](cities/bianjing.json) |
 | [南宋临安](https://ziyuant222.github.io/ancient-cities/?city=linan) | 雷峰塔、苏堤、临安御街 | 7 | [linan.json](cities/linan.json) |
 | [明清北京](https://ziyuant222.github.io/ancient-cities/?city=beijing) | 太和门、内外金水桥、钟鼓楼与外城中轴 | 11 | [beijing.json](cities/beijing.json) |
 
-**复原边界**　四城收录 34 处地标、72 条判断和 49 个不同的来源链接。12 处地标将屋面用材关联到具体依据，详见[复原用材与形制](docs/materials.md)。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、行人、仪卫、舟船和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
+**复原边界**　四城收录 43 处地标、147 条判断和 111 个不同的来源链接。12 处地标将屋面用材关联到具体依据，详见[复原用材与形制](docs/materials.md)。长安以一米为单位，外郭约 9.72 × 8.65 公里。其余三城仍按压缩距离展示。各城有跨年代并置的内容。地标记载、遗址依据和形制推演分开描述。街坊、行人、仪卫、舟船和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
 
 ## 怎么逛
 
 | 借白鹤的视角看汴河暮色 | 骑马夜游临安御街 |
 | --- | --- |
 | [![汴京夜色](docs/images/bianjing-night.jpg)](https://ziyuant222.github.io/ancient-cities/?city=bianjing&light=night) | [![临安骑行](docs/images/linan-night-ride.jpg)](https://ziyuant222.github.io/ancient-cities/?city=linan&mode=horse&light=night) |
-| 沿西侧龙尾道登上含元殿台基 | 从三层台基前看清代太和殿 |
+| 骑马穿过西市，往东北十字街走 | 从三层台基前看清代太和殿 |
 | [![长安近景](docs/images/changan-horse.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=horse) | [![北京近景](docs/images/beijing-horse.jpg)](https://ziyuant222.github.io/ancient-cities/?city=beijing&mode=horse) |
 
 默认从空中入城。直接按 `F` 会从该城推荐的骑行起点出发。飞行途中按 `F` 会在附近找一处可通行的落点，骑行时按 `F` 原地起飞。经过水面、屋脊和树冠时，镜头会随高度调整。方向、附近地标、局部地图、速度和高度显示在画面边缘，数值按场景估算。
@@ -37,6 +41,7 @@
 | 飞鸟降、升 | `Q`、`E` 或滚轮 |
 | 切城、回起点 | `1` 至 `4`、`R` |
 | 城图、地标册、地标标注 | `M`、`L`、`I` |
+| 长安镜头游览，进入或退出 | `C`。点镜头标题可查地标与依据 |
 | 昼夜、自动导览、环绕观察 | `N`、`T`、`V` |
 | 隐藏或恢复 HUD、保存无 HUD 的 PNG | `H`、`P` |
 | 关闭当前面板或打开菜单 | `Esc` |
@@ -80,10 +85,13 @@ npm run dev
 | `npm test` | 检查导入、冲突、异常值、提案往返和四城步行路线 |
 | `npm run test:browser` | 开发服务器运行时，用本机 Chrome 验证四城与编辑流程，截图保存在 `.local/browser` |
 | `npm run test:ride` | 开发服务器运行时，实测四城骑行、过桥、登台、起降与飞行转向 |
+| `npm run test:cinema` | 开发服务器运行时，用桌面和竖屏窗口逐镜验证长安取景、控制和地标跳转 |
 | `npm run test:walk` | 开发服务器运行时，实测按键移动、导览自动切换及切换城市后的渲染资源数量 |
 | `npm run review` | 将工作区的城市与 HEAD 对照，按对象列出修改字段及依据数量 |
 | `npm run build` | 执行检查、测试并生成可静态部署的 `dist/` 和 `dist/data/` |
 | `npm run preview` | 本地预览构建产物 |
+
+长安的[坊市布局](src/scene/tang/districts.ts)、[木构与屋瓦](src/scene/tang/joinery.ts)、[衣饰](src/scene/tang/tailor.ts)、[骑队](src/scene/tang/horsemen.ts)、[上元灯轮](src/scene/tang/festival.ts)和[镜头轨迹](src/scene/tang/journey.ts)可以分别修改。想核对尺度或录制镜头，见[长安复原笔记](docs/changan.md)。
 
 TypeScript 与 Three.js 将[城市记录](cities)变成可浏览的场景。[建筑模板](src/scene/sights.ts)与[街坊生成](src/scene/city.ts)共用种子和局部坐标。[实例化绘制](src/scene/pen.ts)按空间分区批量处理梁柱、屋顶、树木和铺面。[骑行和飞行](src/scene/travel.ts)从同一份建筑几何提取通行范围和高度。[构件用材](src/scene/craft.ts)、[水面与远山](src/scene/horizon.ts)、[灯火](src/scene/lanterns.ts)和[基于深度的光影处理](src/scene/film.ts)都在本地实时运行。浏览器和命令行共用[数据校验与提案逻辑](src/validate.mjs)。Pull Request 触发检查，主分支通过构建后自动部署至 GitHub Pages。
 

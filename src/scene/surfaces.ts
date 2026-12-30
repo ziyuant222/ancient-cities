@@ -46,6 +46,7 @@ export const finishes = [
 export type Finish = (typeof finishes)[number]
 export type Season = 'dusk' | 'sun' | 'afternoon' | 'overcast'
 export const lightState = () => ({
+  plain: { value: 0 },
   night: { value: 0 },
   seconds: { value: 0 },
   sun: { value: new T.Vector3(-0.8, 0.49, -0.19).normalize() },

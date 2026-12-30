@@ -1,5 +1,6 @@
 import type { City, Plan, Point, Site, Way } from '../types'
-import { lots, starterPlan } from '../catalog.mjs'
+import { loess, type Loess } from './tang/relief'
+import { lots, starterPlan, span } from '../catalog.mjs'
 import { clamp, radians } from './geometry'
 type Segment = {
   a: Point
@@ -61,7 +62,14 @@ export class Ground {
   hills: ((x: number, z: number) => number)[] = []
   ponds: Point[][] = []
   approaches: Segment[] = []
+  land?: Loess
+  extent: number
+  elevation(x: number, z: number) {
+    return this.land?.at(x, z) ?? 0
+  }
   constructor(public city: City) {
+    this.extent = span(city)
+    if (city.extent) this.land = loess()
     for (const site of city.sites) {
       if (!site.approach) continue
       const [u, w] = site.approach,
@@ -130,7 +138,6 @@ export class Ground {
     )
   }
   collision(x: number, z: number, w: number, d: number, yaw: number, floor = 0) {
-    const half = Math.max(w, d) * 0.72 + 1
     const rect = {
       x,
       z,
@@ -140,15 +147,27 @@ export class Ground {
       c: Math.cos(yaw),
       s: Math.sin(yaw),
     }
-    for (let u = Math.floor((x - half) / 16); u <= Math.floor((x + half) / 16); u++)
-      for (let v = Math.floor((z - half) / 16); v <= Math.floor((z + half) / 16); v++) {
+    const dx = Math.abs(rect.c) * rect.w + Math.abs(rect.s) * rect.d
+    const dz = Math.abs(rect.s) * rect.w + Math.abs(rect.c) * rect.d
+    for (let u = Math.floor((x - dx) / 16); u <= Math.floor((x + dx) / 16); u++)
+      for (let v = Math.floor((z - dz) / 16); v <= Math.floor((z + dz) / 16); v++) {
         const k = u + v * 1024
         if (!this.obstacles.has(k)) this.obstacles.set(k, [])
         this.obstacles.get(k)!.push(rect)
       }
   }
+  nearby(x: number, z: number, r: number) {
+    const seen = new Set<Rect>()
+    for (let u = Math.floor((x - r) / 16); u <= Math.floor((x + r) / 16); u++) {
+      for (let v = Math.floor((z - r) / 16); v <= Math.floor((z + r) / 16); v++) {
+        const cell = this.obstacles.get(u + v * 1024)
+        if (cell) for (const b of cell) seen.add(b)
+      }
+    }
+    return seen
+  }
   height(x: number, z: number) {
-    if (Math.abs(x) > 500 || Math.abs(z) > 500) return null
+    if (Math.abs(x) > this.extent || Math.abs(z) > this.extent) return null
     // Stair ramps and decks can span water. Storeys above the walker do not seal the gate below.
     let floor: number | null = null
     for (const path of this.bridges) {
@@ -185,7 +204,7 @@ export class Ground {
       }
     }
     if (floor === null && this.wet(x, z)) return null
-    let y = floor ?? 0.1
+    let y = floor ?? this.elevation(x, z) + 0.1
     if (floor === null) for (const hill of this.hills) y = Math.max(y, hill(x, z))
     const collides = this.obstacles
       .get(Math.floor(x / 16) + Math.floor(z / 16) * 1024)

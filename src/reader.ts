@@ -1,6 +1,6 @@
 import { cities } from './cities'
 import type { City, Proposal, Site } from './types'
-import { basis, canCover, roofMaterials } from './catalog.mjs'
+import { rangeNote, basis, canCover, roofMaterials } from './catalog.mjs'
 import { atlas } from './ui/map'
 import { head, esc, icon, copy, downloadJson, modal, openModal, status, $ } from './ui/base'
 import { about, info } from './ui/articles'
@@ -29,7 +29,7 @@ export function reader(fallback: boolean) {
    ${fallback ? '<p class="fine">当前设备未启用 WebGL 2，已切换为图文浏览。仍可查阅、下载或提交提案。</p>' : ''}
    <div class="map-plate"></div>
    <div class="reader-legend">北 ↑　　<span>城墙</span>　<span>水域</span>　<span>街坊</span>　<span>地标</span></div>
-   <p class="fine">位置关系示意，距离已压缩。编号对应地标，浅色区域为推演布局。</p>
+   <p class="fine"><span id="scale-note"></span>编号对应地标。</p>
   </section>
   <section class="shelf" aria-label="查阅依据">
    <div class="catalog-head">
@@ -132,6 +132,7 @@ export function reader(fallback: boolean) {
     input.value = needle = ''
     header(cities, city, proposal)
     $('#three').hidden = !!proposal || fallback
+    $('#scale-note').textContent = rangeNote(city)
     $('#map-title').textContent = city.era + ' · ' + city.name
     $('.map-plate').innerHTML = atlas(city, 'full')
     $('.shelf').scrollTop = 0

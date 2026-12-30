@@ -42,6 +42,13 @@
   transition: opacity 0.24s;
   font-family: var(--serif);
 }
+#city-span {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 #hud button {
   pointer-events: auto;
   color: inherit;
@@ -344,6 +351,7 @@
 #walkHint kbd:last-of-type {
   margin-right: 7px;
 }
+#hud #city-span:not([hidden]) ~ #walkHint,
 #stage.still #walkHint {
   opacity: 0;
 }

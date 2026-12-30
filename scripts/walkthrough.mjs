@@ -61,7 +61,7 @@ try {
   await shot('tour')
   await click('stop')
   for (const [id, mid, end, minY] of [
-    ['changan', -276, -310, 10],
+    ['changan', 862, 818, 18],
     ['bianjing', 120, 82, 1.8],
     ['linan', 34, -28, 1.8],
     ['beijing', -79, -94, 8],

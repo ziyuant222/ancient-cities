@@ -77,8 +77,12 @@ const instructions = {
   lakes: '依次点选湖岸，至少三个点。首尾会自动连接。',
   routes: '点选起点和终点。路线按示意往返，注意避开障碍。',
 }
+import { span } from '../catalog.mjs'
 export function editLayout(c: City, previous: Proposal | undefined, submit: (p: Proposal) => void) {
   const edits = previous?.edits?.slice() ?? []
+  const half = span(c),
+    k = half / 500,
+    maxWidth = c.extent ? 200 : 125
   const source = previous?.source
   let plan: Plan = changePlan(c, edits)
   let layer: Layer = 'ways',
@@ -99,7 +103,7 @@ export function editLayout(c: City, previous: Proposal | undefined, submit: (p: 
        <label>选择要素<select id="target"></select></label>
        <div class="two">
         <label id="feature-label">类型<select id="feature"></select></label>
-        <label id="measure-label"><span>宽度</span><input type="number" step="any" id="measure" min="1" max="125" value="12"></label>
+        <label id="measure-label"><span>宽度</span><input type="number" step="any" id="measure" min="1" max="${maxWidth}" value="12"></label>
        </div>
        <div class="fine" id="tip"></div>
        <div class="two"><button id="pop" class="line-btn" type="button">撤回一点</button><button id="clear" class="line-btn" type="button">重新绘制</button></div>
@@ -167,16 +171,17 @@ export function editLayout(c: City, previous: Proposal | undefined, submit: (p: 
         ? [points[0], [points[1][0], points[0][1]], points[1], [points[0][0], points[1][1]]]
         : points
     const shape = layer === 'lakes' || layer === 'zones' ? 'polygon' : 'polyline'
-    const width = layer === 'ways' ? Math.min(125, Math.max(5, Number(amount.value))) : 6
+    const width =
+      layer === 'ways' ? Math.min(maxWidth, Math.max(5 * k, Number(amount.value))) : 6 * k
     const paths = (plan.routes ?? [])
       .map(
         (r) =>
-          `<path d="M${r.from.join(' ')}L${r.to.join(' ')}" stroke="#235d56" stroke-width="5" opacity=".78" stroke-dasharray="13 6"/>`,
+          `<path d="M${r.from.join(' ')}L${r.to.join(' ')}" stroke="#235d56" stroke-width="${5 * k}" opacity=".78" stroke-dasharray="${13 * k} ${6 * k}"/>`,
       )
       .join('')
     const overlay = `${layer === 'routes' ? paths : ''}
     <${shape} points="${outline.join(' ')}" stroke="#a82f20" stroke-linejoin="round" stroke-width="${width}" fill="${shape === 'polygon' ? '#d95a3044' : 'none'}" opacity=".8"/>
-    ${points.map(([x, z], i) => `<circle cx="${x}" cy="${z}" r="13" fill="${i === drag ? '#db7d30' : '#fffaf2'}" stroke="#7e2012" stroke-width="5"/><circle data-handle="${i}" cx="${x}" cy="${z}" r="21" fill="transparent" style="cursor:grab"/>`).join('')}`
+    ${points.map(([x, z], i) => `<circle cx="${x}" cy="${z}" r="${13 * k}" fill="${i === drag ? '#db7d30' : '#fffaf2'}" stroke="#7e2012" stroke-width="${5 * k}"/><circle data-handle="${i}" cx="${x}" cy="${z}" r="${21 * k}" fill="transparent" style="cursor:grab"/>`).join('')}`
     paper.innerHTML = atlas({ ...c, plan }, 'layout').replace('</svg>', overlay + '</svg>')
     $<HTMLButtonElement>('#undo-step').disabled = !edits.length
     $<HTMLButtonElement>('#pop').disabled = !points.length
@@ -196,7 +201,7 @@ export function editLayout(c: City, previous: Proposal | undefined, submit: (p: 
     amount.value = String(
       v && 'width' in v ? v.width : v && 'count' in v ? v.count : routes ? 4 : 12,
     )
-    amount.max = routes ? '32' : '125'
+    amount.max = routes ? '32' : String(maxWidth)
     amount.step = routes ? '1' : 'any'
     $('#tip').textContent = instructions[layer]
     dirty = false
@@ -254,7 +259,7 @@ export function editLayout(c: City, previous: Proposal | undefined, submit: (p: 
   }
   const toPoint = (e: PointerEvent): Point => {
     const box = paper.getBoundingClientRect()
-    const clamp = (n: number) => Math.round(Math.max(-500, Math.min(500, n * 1000 - 500)))
+    const clamp = (n: number) => Math.round(Math.max(-half, Math.min(half, (2 * n - 1) * half)))
     return [clamp((e.clientX - box.left) / box.width), clamp((e.clientY - box.top) / box.height)]
   }
   paper.onpointerdown = (e) => {

@@ -6,7 +6,8 @@ import {
   themes,
   kindsOfZones,
   kindsOfWays,
-  coords,
+  span,
+  siteLimit,
   starterPlan,
 } from './catalog.mjs'
 export const slug = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
@@ -63,18 +64,18 @@ function point(v, label, lo = -550, hi = 550) {
   list(v, label, 2)
   for (const k of v) num(k, lo, hi, label)
 }
-function pose(p, label) {
+function pose(p, label, city) {
   list(p, label, 6)
-  point(p.slice(0, 2), label, ...coords)
+  point(p.slice(0, 2), label, -siteLimit(city), siteLimit(city))
   num(p[2], 0, 125, label)
-  num(p[3], 10, 1500, label)
+  num(p[3], 10, span(city) * 3, label)
   num(p[4], -360, 360, label)
   num(p[5], 3, 88, label)
 }
 function identifier(id, label) {
   check(validId(id), label + ' 需以英文小写字母开头，仅含小写字母、数字和短横线，最多 42 字符')
 }
-export function validateSite(s) {
+export function validateSite(s, city = undefined) {
   record(
     s,
     'id name kind at text uncertain evidence size levels bays passages angle view approach roof',
@@ -83,7 +84,7 @@ export function validateSite(s) {
   identifier(s.id, '地标 ID')
   string(s.name, '地标名称', 32)
   check(typeof s.kind === 'string' && Object.hasOwn(kinds, s.kind), '请选择建筑类型')
-  point(s.at, s.name + ' 坐标', ...coords)
+  point(s.at, s.name + ' 坐标', -siteLimit(city), siteLimit(city))
   string(s.text, '地标介绍', 480)
   string(s.uncertain, '推演部分', 360)
   if (s.approach !== undefined) {
@@ -91,7 +92,7 @@ export function validateSite(s) {
     point(s.approach.slice(0, 2), '相对位置', -160, 160)
     num(s.approach[2], -40, 65, '俯仰角')
   }
-  if (s.view !== undefined) pose(s.view, '地标视角')
+  if (s.view !== undefined) pose(s.view, '地标视角', city)
   if (s.angle !== undefined) num(s.angle, -360, 360, '朝向')
   if (s.size !== undefined) num(s.size, 0.3, 2, '缩放')
   if (s.levels !== undefined) {
@@ -133,7 +134,7 @@ function validateClaim(e) {
   check(safeUrl(e.url), '请提供来源网页的完整 HTTPS 地址')
 }
 export function validateCity(c) {
-  record(c, 'id name era period theme summary intro seed home walk sites plan', '城市')
+  record(c, 'id name era period theme summary intro seed home walk sites plan extent', '城市')
   identifier(c.id, '城市 ID')
   check(!['index', 'evidence', 'manifest'].includes(c.id), '该城市 ID 由发布目录保留')
   string(c.name, '城名', 18)
@@ -144,14 +145,18 @@ export function validateCity(c) {
   string(c.intro, '城市简介', 600)
   num(c.seed, 0, 2147483647, '种子')
   check(Number.isInteger(c.seed), '种子应为整数')
-  pose(c.home, '默认视角')
+  if (c.extent !== undefined)
+    check(c.extent === 5800 && c.id === 'changan' && c.theme === 'tang', '大城范围目前用于唐长安')
+  const outer = span(c),
+    mapEdge = outer + 50
+  pose(c.home, '默认视角', c)
   list(c.walk, '漫游起点', 3)
-  point(c.walk.slice(0, 2), '漫游起点', ...coords)
+  point(c.walk.slice(0, 2), '漫游起点', -siteLimit(c), siteLimit(c))
   num(c.walk[2], -360, 360, '漫游朝向')
   list(c.sites, '地标', 1, 80)
   const ids = new Set()
   for (const s of c.sites) {
-    validateSite(s)
+    validateSite(s, c)
     check(!ids.has(s.id), '城内地标 ID 重复 ' + s.id)
     ids.add(s.id)
   }
@@ -163,14 +168,14 @@ export function validateCity(c) {
       c.plan.evidence.forEach(validateClaim)
     }
     if (c.plan.routes !== undefined) {
-      list(c.plan.routes, '场景路线', 0, 64)
+      list(c.plan.routes, '场景路线', 0, c.extent ? 96 : 64)
       let total = 0
       for (const r of c.plan.routes) {
         record(r, 'kind from to count', '场景路线')
         check(['walk', 'attendants', 'skiff', 'sail'].includes(r.kind), '未知场景路线类型')
         const boat = r.kind === 'skiff' || r.kind === 'sail'
-        point(r.from, '路线起点', -500, 500)
-        point(r.to, '路线终点', -500, 500)
+        point(r.from, '路线起点', -outer, outer)
+        point(r.to, '路线终点', -outer, outer)
         check(
           Math.hypot(r.from[0] - r.to[0], r.from[1] - r.to[1]) >= (boat ? 24 : 5),
           '场景路线太短',
@@ -179,7 +184,7 @@ export function validateCity(c) {
         check(Number.isInteger(r.count), '路线数量应为整数')
         total += r.count * (boat ? 8 : 1)
       }
-      check(total <= 360, '路线中的人物和船只过多')
+      check(total <= (c.extent ? 1440 : 360), '路线中的人物和船只过多')
     }
     list(ways, '线要素', 0, 120)
     list(zones, '分区', 0, 160)
@@ -189,11 +194,11 @@ export function validateCity(c) {
     for (const w of ways) {
       record(w, 'kind width points', '线要素')
       check(kindsOfWays.includes(w.kind), '未知线类型')
-      num(w.width, 1, 125, '线宽')
+      num(w.width, 1, c.extent ? 200 : 125, '线宽')
       list(w.points, '折点', 2, 60)
       for (let i = 0; i < w.points.length; i++) {
         const p = w.points[i]
-        point(p, '线要素坐标')
+        point(p, '线要素坐标', -mapEdge, mapEdge)
         if (i) {
           const prev = w.points[i - 1],
             len = Math.hypot(p[0] - prev[0], p[1] - prev[1])
@@ -207,17 +212,17 @@ export function validateCity(c) {
       check(kindsOfZones.includes(z.kind), '未知分区类型')
       list(z.rect, '分区矩形', 4)
       const [x, y, w, d] = z.rect
-      point([x, y], '分区起点')
-      point([x + w, y + d], '分区终点')
-      num(w, 1, 1100, '宽')
-      num(d, 1, 1100, '深')
+      point([x, y], '分区起点', -mapEdge, mapEdge)
+      point([x + w, y + d], '分区终点', -mapEdge, mapEdge)
+      num(w, 1, mapEdge * 2, '宽')
+      num(d, 1, mapEdge * 2, '深')
       area += w * d
     }
     for (const l of lakes) {
       list(l, '湖泊顶点', 3, 128)
-      for (const p of l) point(p, '湖泊坐标')
+      for (const p of l) point(p, '湖泊坐标', -mapEdge, mapEdge)
     }
-    check(length <= 42000 && area <= 1600000, '布局过于密集，请减少重叠与线段')
+    check(length <= 84 * outer && area <= 6.4 * outer * outer, '布局过于密集，请减少重叠与线段')
   }
   return c
 }
@@ -289,7 +294,7 @@ export function applyProposal(cities, p) {
     }
     return validateCity({ ...c, plan })
   }
-  const site = validateSite(p.site),
+  const site = validateSite(p.site, c),
     existing = c.sites.find((s) => s.id === site.id)
   if (p.action === 'add') check(!existing && !p.previous, '城内已有这个 ID，请改用修订')
   else {
