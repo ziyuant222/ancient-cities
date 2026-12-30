@@ -14,6 +14,7 @@ const vite = await createServer({
 after(() => vite.close())
 const { Pen, lightState } = await vite.ssrLoadModule('/src/scene/pen.ts')
 const { buildCity } = await vite.ssrLoadModule('/src/scene/city.ts')
+const { track } = await vite.ssrLoadModule('/src/scene/activity.ts')
 const cities = load()
 
 function walk(g, x, start, end) {
@@ -73,3 +74,46 @@ test('Beijing: walk from Yongding Gate through both bridge groups to the hall te
     assert.equal(g.height(0, -109), null)
     assert.ok(walk(g, 172, 344, 318) > 5.9)
   }))
+
+for (const c of cities)
+  if (c.plan?.routes?.length) {
+    test(c.name + '的行人路线与航线', () => {
+      const p = new Pen(c, lightState())
+      try {
+        buildCity(p)
+        const g = p.ground
+        for (const [i, r] of c.plan.routes.entries()) {
+          let last = null
+          const isBoat = r.kind === 'skiff' || r.kind === 'sail'
+          const n = Math.max(
+            120,
+            Math.ceil(Math.hypot(r.from[0] - r.to[0], r.from[1] - r.to[1]) * 6),
+          )
+          for (let j = 0; j <= n; j++) {
+            const { x, z, yaw } = track(r, j / n)
+            const message =
+              c.name + ' plan.routes[' + i + '] 经过 [' + x.toFixed(1) + ', ' + z.toFixed(1) + ']'
+            if (isBoat) {
+              for (const u of [-7, -3, 0, 3, 7])
+                for (const d of [-1.6, 1.6]) {
+                  assert.ok(
+                    g.wet(
+                      x + Math.sin(yaw) * u + Math.cos(yaw) * d,
+                      z + Math.cos(yaw) * u - Math.sin(yaw) * d,
+                    ),
+                    message + '，船体与岸线相交',
+                  )
+                }
+            } else {
+              const y = g.height(x, z)
+              assert.notEqual(y, null, message + '，行人与建筑或水体相交')
+              if (last !== null) assert.ok(g.canStep(x, z, last), message + '，路面高差过大')
+              last = y
+            }
+          }
+        }
+      } finally {
+        p.dispose()
+      }
+    })
+  }

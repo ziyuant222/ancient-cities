@@ -11,7 +11,7 @@
 | [南宋临安](https://ziyuant222.github.io/ancient-cities/?city=linan) | 雷峰塔、苏堤、临安御街 | 7 | [linan.json](cities/linan.json) |
 | [明清北京](https://ziyuant222.github.io/ancient-cities/?city=beijing) | 太和门、内外金水桥、钟鼓楼与外城中轴 | 11 | [beijing.json](cities/beijing.json) |
 
-**复原边界**　首版收录 34 处地标及 45 条依据。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、景物和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
+**复原边界**　首版收录 34 处地标及 45 条依据。城图压缩了距离，部分年代并置。地标记载、遗址依据和形制推演分开描述。街坊、行人、仪卫、舟船和光照等用于呈现环境，不宜用于测绘、定年或推断某一年的全城原貌。
 
 ## 怎么逛
 

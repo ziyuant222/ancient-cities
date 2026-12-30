@@ -122,7 +122,26 @@ export function validateCity(c) {
   }
   if (c.plan !== undefined) {
     const { ways, zones, lakes } = c.plan
-    record(c.plan, 'ways zones lakes', '布局')
+    record(c.plan, 'ways zones lakes routes', '布局')
+    if (c.plan.routes !== undefined) {
+      list(c.plan.routes, '场景路线', 0, 64)
+      let total = 0
+      for (const r of c.plan.routes) {
+        record(r, 'kind from to count', '场景路线')
+        check(['walk', 'attendants', 'skiff', 'sail'].includes(r.kind), '未知场景路线类型')
+        const boat = r.kind === 'skiff' || r.kind === 'sail'
+        point(r.from, '路线起点', -500, 500)
+        point(r.to, '路线终点', -500, 500)
+        check(
+          Math.hypot(r.from[0] - r.to[0], r.from[1] - r.to[1]) >= (boat ? 24 : 5),
+          '场景路线太短',
+        )
+        num(r.count, 1, boat ? 5 : 32, '路线数量')
+        check(Number.isInteger(r.count), '路线数量应为整数')
+        total += r.count * (boat ? 8 : 1)
+      }
+      check(total <= 360, '路线中的人物和船只过多')
+    }
     list(ways, '线要素', 0, 120)
     list(zones, '分区', 0, 160)
     list(lakes, '湖泊', 0, 18)

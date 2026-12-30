@@ -84,8 +84,8 @@ export function starterPlan(theme) {
   ])
   if (theme === 'song')
     way('river', 36, [
-      [-510, -10],
-      [510, -10],
+      [-510, -91],
+      [510, -91],
     ])
   else
     way('road', 16, [

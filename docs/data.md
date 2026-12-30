@@ -50,6 +50,7 @@ street    街巷           watergate 水门          causeway   堤桥
 - `ways` 为折线数组。每条含 `kind`、`width` 和按顺序排列的 `points`。线型有 `road`、`avenue`、`river`、`wall`、`moat`、`causeway`。闭合城墙需要重复首点，避免连续重复点。
 - `zones` 为分区数组。每项含 `kind` 和 `rect`，后者为 `[西北角X,西北角Z,宽,深]`。可选 `ward`、`house`、`bazaar`、`forest`、`court`、`park`、`garden`、`plaza`。生成器给道路、水体和地标预留空间。
 - `lakes` 是多个多边形的数组，每个多边形至少三个点，自动闭合。请避免自交。
+- `routes` 为可选的活动路线。每项含 `kind`、起终点 `from` 与 `to`、数量 `count`。可选 `walk` 行人、`attendants` 仪卫、`skiff` 篷船、`sail` 帆船。示例 `{"kind":"walk","from":[370,72],"to":[370,176],"count":13}`。行人和船只会在两端转弯折返。请为船体、转弯和桥下净高留足空间。在根目录运行 `npm test` 可检查四城行走高度、路线障碍和船体岸线。活动属于艺术演绎。
 - 平面图用于定位，地标矩形表示模型预留空间。修改河道或城墙后，需实地在三维视图核对桥面、门洞、步行起点与镜头。
 
 ## 提案与只读数据

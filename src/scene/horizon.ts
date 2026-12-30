@@ -184,7 +184,7 @@ export function water(p: Pen, low: boolean) {
       camera.position.y < 180 && (p.ground.wet(x, z, 260) || p.ground.plan.lakes.length > 0)
     const on = !low && close
     mat.uniforms.reflects.value = on ? 1 : 0
-    if (on && (last < 0 || p.uniforms.seconds.value - last > 0.072)) {
+    if (on && (last <= 0 || p.uniforms.seconds.value - last > 0.072)) {
       last = p.uniforms.seconds.value
       render.apply(surface, args)
     }

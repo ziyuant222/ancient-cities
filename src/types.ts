@@ -51,7 +51,13 @@ export type Zone = {
   kind: 'ward' | 'house' | 'bazaar' | 'forest' | 'court' | 'park' | 'garden' | 'plaza'
   rect: [number, number, number, number]
 }
-export type Plan = { zones: Zone[]; ways: Way[]; lakes: Point[][] }
+export type Route = {
+  kind: 'walk' | 'attendants' | 'skiff' | 'sail'
+  from: Point
+  to: Point
+  count: number
+}
+export type Plan = { ways: Way[]; zones: Zone[]; lakes: Point[][]; routes?: Route[] }
 export type City = {
   id: string
   name: string

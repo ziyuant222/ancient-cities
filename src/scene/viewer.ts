@@ -2,6 +2,7 @@ import * as T from 'three'
 import type { City, Pose } from '../types'
 import { sky, hills, water } from './horizon'
 import { lightState, Pen } from './pen'
+import { Activity } from './activity'
 import { buildCity } from './city'
 import { radians } from './geometry'
 
@@ -10,6 +11,8 @@ export class Viewer {
   camera = new T.PerspectiveCamera(45, 1, 0.45, 4000)
   renderer: T.WebGLRenderer
   pen!: Pen
+  activity!: Activity
+  private still = matchMedia('(prefers-reduced-motion: reduce)')
   lights = lightState()
   sky = sky(this.lights)
   mountains?: T.Group
@@ -42,6 +45,8 @@ export class Viewer {
   }
   load(city: City) {
     if (this.pen) {
+      this.scene.remove(this.activity.group)
+      this.activity.dispose()
       this.scene.remove(this.pen.group)
       this.pen.dispose()
     }
@@ -61,6 +66,8 @@ export class Viewer {
     }
     this.pen = new Pen(city, this.lights)
     buildCity(this.pen)
+    this.activity = new Activity(this.pen)
+    this.scene.add(this.activity.group)
     this.mountains = hills(this.pen)
     this.scene.add(this.mountains, this.pen.group)
     this.river = water(this.pen, this.low)
@@ -115,11 +122,28 @@ export class Viewer {
       h = this.canvas.clientHeight || innerHeight
     this.renderer.setPixelRatio(Math.min(devicePixelRatio, 1.75, Math.sqrt(3100000 / (w * h))))
     this.renderer.setSize(w, h, false)
+    this.previousNight = -1
     this.camera.aspect = w / h
     this.camera.updateProjectionMatrix()
   }
+  private previousView = new T.Matrix4()
+  private previousProjection = new T.Matrix4()
+  private lastTime = 0
+  private previousNight = -1
   draw(now: number) {
-    this.lights.seconds.value = now * 0.001
+    const still = this.still.matches
+    const changed =
+      this.renderer.shadowMap.needsUpdate ||
+      this.previousNight !== this.lights.night.value ||
+      !this.previousView.equals(this.camera.matrixWorldInverse) ||
+      !this.previousProjection.equals(this.camera.projectionMatrix)
+    if (!changed && (still || now - this.lastTime < (this.low ? 40 : 31))) return
+    this.lastTime = now
+    this.previousNight = this.lights.night.value
+    this.previousView.copy(this.camera.matrixWorldInverse)
+    this.previousProjection.copy(this.camera.projectionMatrix)
+    this.lights.seconds.value = still ? 0 : now * 0.001
+    this.activity.update(now * 0.001, this.camera, this.low, still)
     this.renderer.render(this.scene, this.camera)
   }
 }
