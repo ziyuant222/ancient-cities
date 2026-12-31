@@ -102,9 +102,29 @@ function precincts(city: Districts) {
 }
 
 function rim(city: Districts, zone: Zone, market = false) {
-  const [x, z, w, d] = zone.rect
-  const large = w > 800,
-    h = market ? 3.6 : 3.13
+  const [x, z, w, d] = zone.rect,
+    p = city.p,
+    h = market ? 3.6 : 3.13,
+    large = w > 800
+  const shrine = p.city.sites.find((f) => f.id === 'dayan'),
+    templeZone =
+      shrine &&
+      p.ground.plan.zones.find(
+        (q) =>
+          q.kind === 'court' &&
+          shrine.at[0] > q.rect[0] &&
+          shrine.at[0] < q.rect[0] + q.rect[2] &&
+          shrine.at[1] > q.rect[1] &&
+          shrine.at[1] < q.rect[1] + q.rect[3],
+      ),
+    templeWard =
+      !market &&
+      zone.kind === 'ward' &&
+      !!shrine &&
+      shrine.at[0] > x &&
+      shrine.at[0] < x + w &&
+      shrine.at[1] > z &&
+      shrine.at[1] < z + d
   for (const side of [0, 1]) {
     const ns: Gap[] = market
       ? [
@@ -114,6 +134,10 @@ function rim(city: Districts, zone: Zone, market = false) {
       : large
         ? [[w / 2, 12, true]]
         : []
+    // Interpretive exception for the temple ward: a direct south approach
+    // aligned with the pagoda's own portal, in addition to the regular gates.
+    if (templeWard && templeZone && side === 1)
+      ns.push([templeZone.rect[0] + templeZone.rect[2] / 2 - x, 20.6, true])
     if (!side && x === 80 && z === 1685) ns.push([13, 13])
     const ew: Gap[] = market
       ? [
@@ -207,6 +231,157 @@ function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
   })
 }
 
+// Low garden walls around an open plot or estate. The plot is intentionally
+// larger than a standard courtyard lot, leaving room for trees and yards.
+function enclosure(
+  city: Districts,
+  x: number,
+  z: number,
+  w: number,
+  d: number,
+  gateX: number,
+  gateWidth: number,
+  shade = 0.62,
+) {
+  city.place('garden', x, z - d / 2, w, 1.96, 0.63)
+  for (const side of [-1, 1]) city.place('garden', x + (side * w) / 2, z, d, 1.98, 0.59, half)
+  const frontZ = z + d / 2,
+    left = x - w / 2,
+    right = x + w / 2
+  for (const [a, b] of [
+    [left, gateX - gateWidth / 2],
+    [gateX + gateWidth / 2, right],
+  ])
+    if (b - a > 0.5) city.place('garden', (a + b) / 2, frontZ, b - a, 1.88, 0.59)
+  city.place('portal', gateX, frontZ, gateWidth, 4.24, 2.34, 0, shade)
+}
+
+// A larger estate or minor religious foundation: hall, rear room, side wings,
+// walled forecourt and a few planted corners. Form and placement are
+// interpretive, not an attribution to a named historical residence.
+function estate(city: Districts, x: number, z: number, w: number, d: number) {
+  const p = city.p
+  const shade = p.rand(0.34, 0.82)
+  city.place(
+    'residence',
+    x,
+    z - d * 0.16,
+    p.rand(24, 32),
+    p.rand(4.8, 5.8),
+    p.rand(9.5, 11.5),
+    0,
+    shade,
+  )
+  city.place(
+    'home',
+    x,
+    z + d * 0.22,
+    p.rand(22, 28),
+    p.rand(4.2, 4.9),
+    p.rand(9, 11),
+    Math.PI,
+    shade - 0.06,
+  )
+  for (const side of [-1, 1])
+    city.place(
+      'home',
+      x + side * w * 0.28,
+      z + d * 0.03,
+      p.rand(20, 27),
+      p.rand(3.8, 4.5),
+      8.8,
+      -side * half,
+      shade - (side < 0 ? 0.06 : 0.02),
+    )
+  if (p.rand() < 0.72)
+    city.place(
+      'court',
+      x + w * 0.14,
+      z - d * 0.05,
+      p.rand(18, 23),
+      p.rand(6.8, 8.2),
+      p.rand(12, 14.5),
+      0,
+      shade + 0.05,
+    )
+  for (const side of [-1, 1])
+    for (const sz of [-1, 1])
+      if (p.rand() < 0.8) grove(city, x + side * w * 0.39, z + sz * d * 0.31, p.rand(6.2, 10.2))
+  enclosure(city, x, z, w, d, x - w * 0.25, Math.min(6.8, w * 0.09), shade)
+}
+
+// A walled garden or orchard with optional small care-taker room. Trees are
+// planted in an irregular quincunx rather than a uniform grove clump.
+function gardenPlot(city: Districts, x: number, z: number, w: number, d: number, cottage: boolean) {
+  const p = city.p,
+    shade = p.rand(0.38, 0.76)
+  if (cottage)
+    city.place(
+      'cottage',
+      x - w * 0.18,
+      z - d * 0.28,
+      p.rand(13, 18),
+      3.3,
+      p.rand(7.2, 8.6),
+      0,
+      shade,
+    )
+  const rows = 4,
+    cols = 5
+  for (let i = 0; i < cols; i++)
+    for (let j = 0; j < rows; j++) {
+      if ((i + j) % 7 === 0 || p.rand() < 0.12) continue
+      const X = x + (i / (cols - 1) - 0.5) * w * 0.72 + p.rand(-3.2, 3.2),
+        Z = z + (j / (rows - 1) - 0.5) * d * 0.68 + p.rand(-2.6, 2.6)
+      if (cottage && j === 0 && i < 2) continue
+      grove(city, X, Z, p.rand(5.4, 10.2))
+    }
+  enclosure(city, x, z, w, d, x + w * 0.12, Math.min(6.2, w * 0.11), shade)
+}
+
+// The temple ward is a mixed precinct: east of the west lane sits the
+// monastery, while the remaining plots are larger estates, gardens, orchards
+// and a few ordinary residences rather than an even carpet of small yards.
+// This is an interpretive land-use composition, not a surveyed parcel map.
+function mixedPrecinct(city: Districts, zone: Zone, templeWest: number) {
+  const [x, z, w, d] = zone.rect,
+    p = city.p
+  const rightLimit = templeWest - 28
+  const columns = [0, 1, 2, 3].map((i) => ({
+    center: x + ((i + 0.5) * (rightLimit - x)) / 4,
+    width: ((rightLimit - x) / 4) * 0.76,
+  }))
+  const rows = [0.125, 0.375, 0.625, 0.875].map((t) => ({
+    center: z + d * t,
+    depth: d * 0.25 - 26,
+  }))
+  const kinds = [
+    ['garden', 'estate', 'garden', 'estate'],
+    ['estate', 'dwelling', 'estate', 'garden'],
+    ['garden', 'estate', 'dwelling', 'estate'],
+    ['estate', 'garden', 'estate', 'garden'],
+  ]
+  for (let j = 0; j < rows.length; j++)
+    for (let i = 0; i < columns.length; i++) {
+      const col = columns[i],
+        row = rows[j],
+        kind = kinds[j][i]
+      if (kind === 'dwelling') {
+        dwelling(city, col.center, row.center, col.width * 0.52, row.depth * 0.64)
+        for (const side of [-1, 1])
+          grove(
+            city,
+            col.center + side * col.width * 0.4,
+            row.center + p.rand(-12, 12),
+            p.rand(6, 9.4),
+          )
+      } else if (kind === 'estate')
+        estate(city, col.center, row.center, col.width * 0.84, row.depth * 0.9)
+      else
+        gardenPlot(city, col.center, row.center, col.width * 0.84, row.depth * 0.9, p.rand() < 0.5)
+    }
+}
+
 // Separate four open cross-streets and narrow lanes from private courtyards.
 // 16 subdivisions are a planning pattern, not an inventory of excavated homes.
 export function residential(city: Districts, zone: Zone) {
@@ -228,6 +403,11 @@ export function residential(city: Districts, zone: Zone) {
       Math.abs(f.at[0] - x - w / 2) < w / 2 + 127 && Math.abs(f.at[1] - z - d / 2) < d / 2 + 127,
   )
   const nearTemple = !court && x > 1400 && x < 2010 && z > 3730 && z < 4200
+  const precinct =
+    !court &&
+    p.city.sites.some(
+      (f) => f.id === 'dayan' && f.at[0] > x && f.at[0] < x + w && f.at[1] > z && f.at[1] < z + d,
+    )
   const lotWidth = p.rand(41.5, 53),
     lotDepth = p.rand(39, 57)
   const nx = court
@@ -251,11 +431,51 @@ export function residential(city: Districts, zone: Zone) {
       city.lane(x + w * t - 2.64, z + 8, 5.28, d - 16)
     }
   }
+  if (precinct) {
+    const shrine = p.city.sites.find((f) => f.id === 'dayan')!
+    const courtZone = p.ground.plan.zones.find(
+      (q) =>
+        q.kind === 'court' &&
+        shrine.at[0] > q.rect[0] &&
+        shrine.at[0] < q.rect[0] + q.rect[2] &&
+        shrine.at[1] > q.rect[1] &&
+        shrine.at[1] < q.rect[1] + q.rect[3],
+    )
+    if (courtZone) {
+      const [cx, cz, cw, cd] = courtZone.rect,
+        axis = cx + cw / 2
+      // Perimeter lanes frame the temple precinct and connect the ward gates
+      // to the pagoda's own south portal.
+      city.lane(cx, cz + cd, cw, z + d - (cz + cd))
+      city.lane(cx + cw, cz + 14, x + w - (cx + cw), cd - 28)
+      city.lane(cx - 28, cz + 8, 28, z + d - cz - 8)
+      city.lane(axis - 6, z + d, 12, 18)
+    }
+  }
+  if (precinct) {
+    const shrine = p.city.sites.find((f) => f.id === 'dayan')!
+    const courtZone = p.ground.plan.zones.find(
+      (q) =>
+        q.kind === 'court' &&
+        shrine.at[0] > q.rect[0] &&
+        shrine.at[0] < q.rect[0] + q.rect[2] &&
+        shrine.at[1] > q.rect[1] &&
+        shrine.at[1] < q.rect[1] + q.rect[3],
+    )
+    mixedPrecinct(city, zone, courtZone ? courtZone.rect[0] : x + w)
+    return
+  }
   // The central cross divides a ward, narrow service lanes subdivide each quarter.
   // Keep a clear gap between neighbouring roofs without drawing identical square lots.
   const spacing = pitch,
     deep = depth
-  const density = p.rand(0.86, 0.994) - (z > 3680 && !court ? 0.25 : 0)
+  // The south four columns remain sparser in this eighth-century stage, as
+  // recorded for the capital's southern wards. The temple ward is treated
+  // separately as a mixed temple, estate and garden district rather than
+  // being packed with repeating small courtyards (interpretive layout).
+  const density = precinct
+    ? p.rand(0.5, 0.64)
+    : p.rand(0.86, 0.994) - (z > 3680 && !court ? 0.25 : 0)
   for (let i = 0; i < nx; i++)
     for (let j = 0; j < nz; j++) {
       const X = x + 7.5 + spacing * (i + 0.5) + (i < nx / 2 ? 0 : alleyX),
@@ -290,12 +510,13 @@ export function residential(city: Districts, zone: Zone) {
           grove(city, X + dir * spacing * 0.161, Z + deep * 0.124, p.rand(8, 16))
         }
       } else if (p.rand() > density) {
-        if (p.rand() < 0.84) {
-          grove(city, X, Z, p.rand(6, 15))
-          grove(city, X - 9, Z + 3, p.rand(6, 11))
-          for (let k = 0; k < 3; k++)
-            grove(city, X + p.rand(-15, 15), Z + p.rand(-10, 10), p.rand(5.4, 12.4))
-        }
+        // Every vacant lot becomes a small orchard or garden rather than a
+        // bare, windswept plot.
+        const count = 3
+        grove(city, X, Z, p.rand(6, 14.5))
+        grove(city, X - 9, Z + 3, p.rand(5.5, 10.5))
+        for (let k = 2; k < count; k++)
+          grove(city, X + p.rand(-14, 14), Z + p.rand(-9, 9), p.rand(5.4, 12.4))
       } else dwelling(city, X, Z, spacing, deep)
     }
 }

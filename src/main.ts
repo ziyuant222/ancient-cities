@@ -1,5 +1,14 @@
-import { header, proposalBar } from './ui/chrome'
+import {
+  header,
+  proposalBar,
+  mountSoundControls,
+  updateSoundControls,
+  setSoundPopover,
+  soundPopoverOpen,
+} from './ui/chrome'
 import { Voices } from './scene/people/voices'
+import { Soundscape } from './scene/audio/engine'
+import type { SoundLayer } from './scene/audio/preferences'
 import { Viewer } from './scene/viewer'
 import { lens } from './scene/travel'
 import { sequence, compose, type Shot } from './scene/tang/journey'
@@ -252,21 +261,101 @@ function visit(i: number) {
 }
 const hud = new Instruments()
 const caption = $('#utterance')
-const voices = new Voices(caption, () => {
-  voiceButton()
-  status('街巷人声暂不可用，保留字幕')
+const soundscape = new Soundscape({
+  onError: (layer) => {
+    if (layer === 'context') status('当前浏览器无法启用声音，画面不受影响')
+    else if (layer === 'hoof' || layer.startsWith('amb-') || layer.startsWith('music-'))
+      status('部分声音加载失败，已保留其余声音')
+  },
 })
-function voiceButton() {
+const voices = new Voices(
+  caption,
+  () => {
+    soundscape.setLayer('voice', false)
+    syncSoundUi()
+    status('街巷人声暂不可用，保留字幕')
+  },
+  () => soundscape.voiceHost,
+)
+soundscape.onChange = () => syncSoundUi()
+function syncSoundUi() {
+  const snap = soundscape.snapshot()
+  const on = snap.master
   tool(
     'voices',
-    voices.enabled ? 'speaking' : 'silent',
-    voices.waiting
-      ? '正在载入街巷人声，按 B 取消'
-      : (voices.enabled ? '关闭' : '开启') + '街巷人声 (B)',
+    on ? 'speaking' : 'silent',
+    voices.waiting ? '正在载入街巷人声，按 B 取消' : (on ? '关闭声音' : '开启声音') + ' (B)',
   )
   const button = $('[data-action=voices]')
-  button.setAttribute('aria-pressed', String(voices.enabled))
+  button.setAttribute('aria-pressed', String(on))
   button.setAttribute('aria-busy', String(voices.waiting))
+  updateSoundControls({
+    master: snap.master,
+    music: snap.music,
+    ambient: snap.ambient,
+    voice: snap.voice,
+    musicVolume: snap.musicVolume,
+    ambientVolume: snap.ambientVolume,
+    voiceVolume: snap.voiceVolume,
+    voiceWaiting: voices.waiting,
+  })
+}
+function recueVoice() {
+  if (voices.waiting && tour?.shot && tour.exchange && !tour.paused && !reduce.matches) {
+    const { shot } = tour
+    tour.start = v.activity.cue(shot.id, shot.time, shot.seconds)
+    tour.swap = performance.now() + (tour.remaining = shot.seconds * 1000)
+    tour.exchange = false
+  }
+}
+function enableVoicesFromGesture() {
+  if (!soundscape.preferences.voice || voices.enabled) return
+  const pending = voices.toggle()
+  if (pending) void pending.then(syncSoundUi)
+  syncSoundUi()
+  recueVoice()
+}
+function disableVoices() {
+  if (voices.enabled) voices.toggle()
+  syncSoundUi()
+}
+function toggleMaster() {
+  const next = !soundscape.preferences.master
+  soundscape.setMaster(next)
+  if (next) enableVoicesFromGesture()
+  else disableVoices()
+  syncSoundUi()
+}
+function setLayerPreference(layer: SoundLayer, on: boolean) {
+  if (on && !soundscape.preferences.master) soundscape.setMaster(true)
+  soundscape.setLayer(layer, on)
+  if (layer === 'voice') {
+    if (on && soundscape.preferences.master) enableVoicesFromGesture()
+    else if (!on) disableVoices()
+  }
+  syncSoundUi()
+}
+function handleSoundControl(el: HTMLElement) {
+  const key = el.dataset.sound
+  if (key === 'panel') {
+    setSoundPopover(!soundPopoverOpen())
+    return
+  }
+  if (key === 'close') {
+    setSoundPopover(false)
+    return
+  }
+  if (key === 'master') {
+    toggleMaster()
+    return
+  }
+  if (key === 'music' || key === 'ambient' || key === 'voice') {
+    setLayerPreference(key, !soundscape.preferences[key])
+  }
+}
+function setLayerVolume(layer: SoundLayer, value: number) {
+  soundscape.setVolume(layer, value)
+  syncSoundUi()
 }
 const pause = $('#pause')
 let quiet = false
@@ -283,6 +372,7 @@ function menu(open: boolean) {
   pause.hidden = !open
   stage.classList.toggle('paused', open)
   if (open) {
+    setSoundPopover(false)
     clean(false)
     nav.clearKeys()
     tool(
@@ -386,6 +476,8 @@ function showCity(c: City, site?: string) {
   city = c
   current = city.sites.find((f) => f.id === site)
   v.load(c)
+  voices.stop()
+  soundscape.setCity(c, v.pen.ground)
   v.setDetail(detailed)
   nav.fly(city.home, 0)
   header(cities, city, draft)
@@ -470,16 +562,9 @@ function action(key: string) {
       break
     }
     case 'voices':
-      void voices.toggle()?.then(voiceButton)
-      voiceButton()
       // The first opt-in often follows a visible question. Re-cue the
       // exchange on the same shot, not the entire tour or a free ride.
-      if (voices.waiting && tour?.shot && tour.exchange && !tour.paused && !reduce.matches) {
-        const { shot } = tour
-        tour.start = v.activity.cue(shot.id, shot.time, shot.seconds)
-        tour.swap = performance.now() + (tour.remaining = shot.seconds * 1000)
-        tour.exchange = false
-      }
+      toggleMaster()
       break
     case 'hud':
       clean(!quiet)
@@ -670,9 +755,22 @@ function tool(action: string, glyph: SymbolName, label: string) {
 function events() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) voices.stop()
+    soundscape.setHidden(document.hidden)
   })
-  window.addEventListener('pagehide', () => voices.stop())
+  window.addEventListener('blur', () => soundscape.setFocused(false))
+  window.addEventListener('focus', () => soundscape.setFocused(true))
+  window.addEventListener('pagehide', (ev) => {
+    voices.stop()
+    if (ev.persisted) soundscape.setHidden(true)
+    else void soundscape.dispose()
+  })
+  window.addEventListener('pageshow', () => {
+    soundscape.setHidden(document.hidden)
+    soundscape.setFocused(true)
+  })
   setMenu()
+  mountSoundControls()
+  syncSoundUi()
   document
     .querySelectorAll<HTMLElement>('[data-icon]')
     .forEach((el) => (el.innerHTML = icon(el.dataset.icon as SymbolName, 19)))
@@ -691,11 +789,19 @@ function events() {
   }
   document.addEventListener('click', (ev) => {
     if (!(ev.target instanceof Element)) return
+    const soundEl = ev.target.closest<HTMLElement>('[data-sound]')
+    if (soundEl) {
+      handleSoundControl(soundEl)
+      return
+    }
+    if (ev.target.closest('#sound-popover, #camp-sound')) return
     const el = ev.target.closest<HTMLElement>('[data-action],[data-go],[data-city]')
     if (!el) {
       if (ev.target === pause) menu(false)
+      if (soundPopoverOpen()) setSoundPopover(false)
       return
     }
+    if (soundPopoverOpen()) setSoundPopover(false)
     if (el.dataset.action) action(el.dataset.action)
     else if (el.dataset.go) {
       modal.close()
@@ -705,6 +811,12 @@ function events() {
       if (!pause.hidden) menu(false)
       showCity(cities.find((c) => c.id === el.dataset.city)!)
     }
+  })
+  document.addEventListener('input', (ev) => {
+    if (!(ev.target instanceof HTMLInputElement)) return
+    const layer = ev.target.dataset.soundVolume
+    if (layer === 'music' || layer === 'ambient' || layer === 'voice')
+      setLayerVolume(layer, Number(ev.target.value) / 100)
   })
   modal.addEventListener('click', (e) => {
     if (e.target !== modal) return
@@ -728,7 +840,8 @@ function events() {
     )
       return
     if (e.key === 'Escape') {
-      if (!pause.hidden) menu(false)
+      if (soundPopoverOpen()) setSoundPopover(false)
+      else if (!pause.hidden) menu(false)
       else if (quiet) clean(false)
       else if (!panel.hidden) closePanel()
       else if (tour) stopTour()
@@ -860,6 +973,18 @@ function frame(now: number) {
   if (!tour?.shot) v.lighting(dark ? 1 : 0, reduce.matches ? 1 : dt)
   v.activity.riding = nav.mode === 'horse'
   if (pause.hidden && !modal.open) v.draw(now, sceneTime)
+  const camera = v.camera.position
+  const ground = v.pen.ground
+  soundscape.update({
+    x: camera.x,
+    z: camera.z,
+    height: Math.max(0, camera.y - ground.elevation(camera.x, camera.z)),
+    night: v.lights.night.value,
+    speed: nav.mode === 'horse' ? Math.abs(nav.travel.speed) : 0,
+    riding: nav.mode === 'horse' && !nav.travel.moving,
+    paused: !!tour?.paused && !reduce.matches,
+    hidden: document.hidden,
+  })
   const audible = !modal.open && pause.hidden && !document.hidden
   const line = reduce.matches
     ? v.activity.narrate(now * 0.001, v.camera, audible && voices.enabled && !voices.waiting)
@@ -898,7 +1023,29 @@ try {
   if (query.get('hud') === '0') clean(true)
   if (query.has('contribute'))
     editor.open(city, current, query.get('contribute') === 'new' ? 'new' : undefined)
-  if (import.meta.env.DEV) Object.assign(window, { v, cs: cities, nav })
+  if (import.meta.env.DEV)
+    Object.assign(window, {
+      v,
+      cs: cities,
+      nav,
+      sound: () => {
+        const diag = soundscape.diagnostics()
+        const voiceActive = voices.activeSources
+        return {
+          ...diag,
+          sources: {
+            ...diag.sources,
+            voice: voiceActive,
+            total: diag.sources.hoof + diag.sources.media + voiceActive,
+          },
+          voices: {
+            enabled: voices.enabled,
+            waiting: voices.waiting,
+            activeSources: voiceActive,
+          },
+        }
+      },
+    })
   canvas.addEventListener('webglcontextlost', (ev) => {
     ev.preventDefault()
     status('图形上下文丢失，正在恢复')

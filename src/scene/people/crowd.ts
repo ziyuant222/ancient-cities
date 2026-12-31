@@ -4,6 +4,7 @@ import { Riders } from '../tang/horsemen'
 import { Caravan } from '../tang/camel'
 import { companions, type Extra } from '../tang/bazaar'
 import { gathering, type Spectator } from '../tang/festival'
+import { stations as streetStations, type StreetStation } from '../tang/streetlife'
 import { Neighbours } from './itinerary'
 import { Street } from './dialogue'
 import { Company } from './company'
@@ -78,6 +79,7 @@ const tint = (n: string) => new T.Color(n)
 
 const roles: Role[] = ['porter', 'official', 'skirt', 'trader', 'elder', 'shawl', 'guard']
 type Stall = { at: Extra; model: Citizen; partner?: { at: Extra; model: Citizen } }
+type Stop = { at: StreetStation & { y: number }; model: Citizen }
 export function tailor(code: number, guard: boolean, k: number): Citizen {
   const r = randomSource(code * 51439 + 773)
   let role: Role = guard
@@ -123,6 +125,7 @@ export class Crowd {
   private box = new T.Sphere()
   private staticProps: number
   private audience: { at: Spectator; model: Citizen }[]
+  private stops: Stop[] = []
   private hoofDust?: HoofDust
   caravan?: Caravan
   riders?: Riders
@@ -176,8 +179,20 @@ export class Crowd {
       }
       return { at, model }
     })
+    if (pen.city.id === 'changan')
+      for (const [i, at] of streetStations.entries()) {
+        const y = pen.ground.height(at.x, at.z)
+        if (y === null) continue
+        const model = tailor(8803 * i + 719, !!at.guard, 0.93 + 0.035 * Math.sin(i * 1.73))
+        this.stops.push({ at: { ...at, y }, model })
+      }
     this.staticProps =
-      count + this.extras.length + this.audience.length + 1 + (this.riders?.count ?? 0)
+      count +
+      this.extras.length +
+      this.audience.length +
+      this.stops.length +
+      1 +
+      (this.riders?.count ?? 0)
     this.company = new Company(pen, root, this.staticProps)
     this.props = new Props(root, this.staticProps)
     if (pen.city.sites.some((f) => f.id === 'xishi')) this.caravan = new Caravan(pen, root)
@@ -390,6 +405,12 @@ export class Crowd {
       action.trade = at.trade
       action.focus = partner?.at ?? at.counter
       action.partner = partner?.model
+    }
+    for (const { at, model } of this.stops) {
+      const range = pos.distanceToSquared(this.box.center.set(at.x, at.y + 0.91, at.z))
+      if (range > (low ? 84 : 132) ** 2 || (range > 17 ** 2 && !frustum.intersectsSphere(this.box)))
+        continue
+      this.place(model, at.x, at.y, at.z, at.yaw, range, at.task)
     }
     if (this.pen.uniforms.night.value > 0.35) {
       for (const { at, model } of this.audience) {

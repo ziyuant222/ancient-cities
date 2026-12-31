@@ -104,9 +104,12 @@ export class Districts {
     }
     if (this.g) {
       const g = this.g
-      // The green channel contains a ground shadow envelope projected
-      // away from the afternoon sun. It bridges the live shadow range.
-      const dim = tree ? '#46bf00ab' : wall ? '#99d300b5' : '#bddd00d8'
+      // Shadows may raise G, but must not alter R (ground cover) or B
+      // (traffic direction). Source-over RGB used to paint vegetation into
+      // a projected shadow even when it lay on a compacted road.
+      const mode = g.globalCompositeOperation
+      g.globalCompositeOperation = 'lighten'
+      const dim = tree ? '#00bf00ab' : wall ? '#00d300b5' : '#00dd00d8'
       const k = tree ? 0.74 : wall ? 0.52 : 1
       const r = tree ? 0.721 : 1
       g.fillStyle = dim
@@ -117,7 +120,7 @@ export class Districts {
         2 * v * r + 0.68,
       )
       if (!tree) {
-        g.fillStyle = wall ? '#a2ae009e' : '#c0b500c5'
+        g.fillStyle = wall ? '#00ae009e' : '#00b500c5'
         g.fillRect(
           x - u + h * 0.78 * k - 0.58,
           z - v + h * 0.59 * k - 0.39,
@@ -125,6 +128,7 @@ export class Districts {
           2 * v + 1.51,
         )
       }
+      g.globalCompositeOperation = mode
       g.fillStyle = tree ? '#54800088' : wall ? '#a5680087' : '#c29300bd'
       g.fillRect(x - u - 0.87, z - v - 0.87, 2 * u + 1.74, 2 * v + 1.74)
     }

@@ -11,7 +11,8 @@ const b = await chromium.launch({
   args: ['--enable-unsafe-swiftshader'],
 })
 const errors = []
-const source = /\bstreet(?:-[a-z0-9_-]+)?\.mp3/i
+// Match the voice bank's basename, not the new amb-street.mp3 environment bed.
+const source = /(?:^|\/)street(?:-[a-z0-9_-]+)?\.mp3(?:[?#]|$)/i
 try {
   for (const [width, height, still = false] of [
     [1440, 864],
@@ -90,7 +91,12 @@ try {
     if (width > 1000) await p.keyboard.press('b')
     else await speak.tap()
     assert.equal(await speak.getAttribute('aria-pressed'), 'true')
-    await p.waitForFunction(() => window.voiceTrace.peak > 0.012)
+    // Music can reach the meter while a slow voice download is still pending.
+    // A real voice buffer start, rather than total mixed amplitude, proves that
+    // the sentence has begun and gives us an offset to check below.
+    await p.waitForFunction(
+      () => window.voiceTrace.offsets.length > 0 && window.voiceTrace.peak > 0.012,
+    )
     const check = async (key) => {
       assert.ok((await text.innerText()).includes(key))
       const [box, controls] = await Promise.all([

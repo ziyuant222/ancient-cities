@@ -5,6 +5,7 @@ import * as T from 'three'
 import type { Route } from '../types'
 import type { Pen } from './pen'
 import { randomSource } from './geometry'
+import { paths as streetPaths, pathLength, samplePath, type StreetPath } from './tang/streetlife'
 
 const tau = 2 * Math.PI
 const timber = '#6a3826'
@@ -79,7 +80,12 @@ type Actor = {
   speed: number
   kind: number
   k: number
+  path?: StreetPath
+  pathLength?: number
+  mate?: number
+  follow?: boolean
 }
+const stagedRoute: Route = { kind: 'walk', from: [0, 0], to: [0, 0], count: 1 }
 const colors = new Map<string, T.Color>()
 function color(c: string) {
   if (!colors.has(c)) colors.set(c, new T.Color(c))
@@ -126,6 +132,38 @@ export class Activity {
         })
       }
     }
+    // Staged street circulation uses its own seeded stream and is appended
+    // after every plan route, so the original routes keep their phases.
+    const pathStart = this.actors.length
+    if (pen.city.id === 'changan') {
+      const staged = randomSource(pen.city.seed + 451)
+      for (const path of streetPaths) {
+        const len = pathLength(path),
+          base = this.actors.length,
+          groups = Math.max(1, Math.floor(path.count / path.groups))
+        for (let i = 0; i < path.count; i++) {
+          const slot = i % path.groups,
+            pair = Math.floor(i / path.groups)
+          this.actors.push({
+            route: stagedRoute,
+            phase: (pair / groups + (slot * 1.02) / len + (staged() * 0.12) / groups) % 1,
+            speed: 1.46 / len,
+            kind: Math.floor(staged() * 33),
+            k: 0.88 + staged() * 0.2,
+            path,
+            pathLength: len,
+          })
+        }
+        for (let i = 0; i < path.count; i += path.groups) {
+          const lead = base + i
+          this.actors[lead].mate = lead + 1
+          for (let j = 1; j < path.groups; j++) {
+            this.actors[base + i + j].mate = lead
+            this.actors[base + i + j].follow = true
+          }
+        }
+      }
+    }
     if (pen.textures) {
       this.offsets = new Float32Array(this.actors.length)
       this.crowd = new Crowd(pen, this.group, this.actors.length)
@@ -136,7 +174,7 @@ export class Activity {
       // Preserve the total headcount and the contributor's actual path.
       for (let i = 0; i < this.actors.length; i++) {
         const a = this.actors[i]
-        if (a.route.kind !== 'walk') continue
+        if (a.route.kind !== 'walk' || a.path) continue
         const b = this.actors[i + 1],
           person = this.citizens[i]
         const companion = i % 6 === 2 && b?.route === a.route ? this.citizens[i + 1] : undefined
@@ -153,6 +191,33 @@ export class Activity {
           }
           companion.speed = plan.speed
           i++
+        }
+      }
+      if (pen.city.id === 'changan') {
+        let start = pathStart
+        for (const path of streetPaths) {
+          for (let i = 0; i < path.count; i += path.groups) {
+            const lead = this.actors[start + i],
+              person = this.citizens[start + i]
+            const companion = path.groups > 1 ? this.citizens[start + i + 1] : undefined
+            const plan = errand(person, lead.pathLength!, lead.phase, companion)
+            plan.origin -= progress({ ...plan, side: 0 }, 0).metres / plan.path
+            person.speed = plan.speed
+            lead.errand = plan
+            for (let j = 1; j < path.groups; j++) {
+              const idx = start + i + j,
+                other = this.actors[idx],
+                mate = this.citizens[idx]
+              other.errand = {
+                ...plan,
+                origin: plan.origin - 0.797 / plan.path,
+                side: j % 2 ? -plan.side : plan.side,
+                companion: person,
+              }
+              mate.speed = plan.speed
+            }
+          }
+          start += path.count
         }
       }
     }
@@ -436,7 +501,9 @@ export class Activity {
       const plan = a.errand
       const motion = plan && progress(plan, clock - (a.crossing?.lost ?? 0))
       const u = motion ? plan!.origin + motion.metres / plan!.path : clock * a.speed + a.phase
-      const { x, z, yaw } = track(route, u - Math.floor(u))
+      const { x, z, yaw } = a.path
+        ? samplePath(a.path, (u - Math.floor(u)) * a.pathLength!)
+        : track(route, u - Math.floor(u))
       // Do the cheap plan-distance check before querying distant bridges.
       const limit = boat ? 590 : low ? 282 : 404
       if (Math.abs(x - camera.position.x) > limit || Math.abs(z - camera.position.z) > limit)
