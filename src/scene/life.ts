@@ -2,6 +2,7 @@ import { stock, cloth, pennant } from './market'
 import type { Pen } from './pen'
 import { lamp, roof, sides } from './architecture'
 import { tint } from './geometry'
+import { prepareConifer } from './tang/coniferTree'
 export function tree(
   p: Pen,
   x: number,
@@ -13,6 +14,7 @@ export function tree(
   const [X, , Z] = p.world(x, 0, z)
   if (p.ground.inApproach(X, Z, Math.max(0, h * 0.46 - 4)) || p.ground.onRoute(X, Z, h * 0.035))
     return
+  if (p.city.id === 'changan' && form === 'pine') prepareConifer(p)
   const c =
     form === 'flower'
       ? p.pick(['#e9cdbc', '#d79386', '#e3bab8'])

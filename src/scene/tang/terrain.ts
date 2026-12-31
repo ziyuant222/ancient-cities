@@ -1,10 +1,23 @@
 import * as T from 'three'
 import type { Pen } from '../pen'
 import type { Point } from '../../types'
+import type { Ground } from '../plan'
 import { abscissa, cut, hasTrench } from './gutters'
 import { interval } from './relief'
 import { water } from '../horizon'
 import { countryside } from './plains'
+
+// These are material bands within the recorded roadway, not extra roadways.
+// A loose shoulder surrounds a quieter, compacted centre; all dimensions are metres.
+export function roadBands(e: Pick<Ground['segments'][number], 'a' | 'b' | 'w' | 'kind'>) {
+  if (e.kind !== 'road' && e.kind !== 'avenue') return []
+  const direction = Math.abs(e.b[0] - e.a[0]) > Math.abs(e.b[1] - e.a[1]) ? 255 : 125
+  return [
+    { width: e.w + 4, packed: 156 },
+    { width: e.w, packed: 217 },
+    { width: e.w - Math.min(4, e.w * 0.22), packed: 254 },
+  ].map((band) => ({ ...band, direction, a: e.a, b: e.b }))
+}
 
 // R = beaten ground, G = local shade, B = directional track bed.
 // This map contains only large shapes. Fine grains and wheel ruts live in
@@ -34,23 +47,27 @@ export function surfaceAtlas(p: Pen) {
     }[kind]
     g.fillRect(x, z, w, d)
   }
+  // Draw all shoulders before any centres so a junction does not acquire a
+  // transverse stripe from the shoulder of the last road in the data file.
+  for (let layer = 0; layer < 3; layer++)
+    for (const e of p.ground.segments) {
+      const band = roadBands(e)[layer]
+      if (!band) continue
+      g.beginPath()
+      g.moveTo(...band.a)
+      g.lineTo(...band.b)
+      g.lineWidth = band.width
+      g.strokeStyle = `rgb(${band.packed},0,${band.direction})`
+      g.stroke()
+    }
   for (const e of p.ground.segments) {
-    if (e.kind === 'river' || e.kind === 'moat') continue
+    if (e.kind !== 'wall') continue
     g.beginPath()
     g.moveTo(...e.a)
     g.lineTo(...e.b)
-    if (e.kind !== 'wall') {
-      g.lineWidth = e.w + 7
-      g.strokeStyle = '#a70000'
-      g.stroke()
-      g.lineWidth = e.w
-      g.strokeStyle = Math.abs(e.dx) > Math.abs(e.dz) ? '#fe00ff' : '#fe007d'
-      g.stroke()
-    } else {
-      g.lineWidth = e.w + 12
-      g.strokeStyle = '#8c7200'
-      g.stroke()
-    }
+    g.lineWidth = e.w + 12
+    g.strokeStyle = '#8c7200'
+    g.stroke()
   }
   g.fillStyle = '#e20000'
   for (const f of p.city.sites) {
@@ -151,8 +168,10 @@ function loam(p: Pen, mask: T.Texture) {
      float wallEdge=1.-smoothstep(1.3,5.8,abs(min(crossX,crossZ)-7.7));
      float damper=smoothstep(.39,.85,value2(xy*.047)+.19*(mottled-.5));
      vec3 packed=s0*vec3(.848,.876,.899) + crushed*vec3(.324,.37,.38);
+     float trodden=smoothstep(.87,.986,m.r);
      vec3 soil=mix(packed,crushed*vec3(2.06,1.98,1.77),.34+.496*damper);
-     soil*=.834+.746*(mottled-.51)+.417*(patches-.48);
+     soil*=.834+mix(.746,.31,trodden)*(mottled-.51)+mix(.417,.17,trodden)*(patches-.48);
+     soil=mix(soil,packed*vec3(1.19,1.16,1.09),trodden*.23);
      soil*=clamp(.711+.24*min(2.,grain2),.54,1.26);
      float debris=clamp(.036+.331*scatter+.228*wallEdge*inMarket+.082*m.g,0.,.57);
      soil=mix(soil,edge*vec3(1.11,.928,.737),debris);
@@ -166,7 +185,9 @@ function loam(p: Pen, mask: T.Texture) {
      float axialEW=smoothstep(.61,.864,m.b);
      float rut=max(ns*max(axialNS,inMarket*(1.-smoothstep(5.3,8.,crossX))),ew*max(axialEW,inMarket*(1.-smoothstep(5.2,8.,crossZ))));
      float scar=.26+.74*value2(xy*vec2(1.06,.186));
-     rut*=.428*(.141+.859*scar);
+     // Broken stretches of wheel wear rather than a full-width, repeating grid.
+     float passage=smoothstep(.29,.64,value2(xy*vec2(.033,.009)));
+     rut*=.428*(.141+.859*scar)*(.27+.73*passage);
      float grassEdge=inMarket*smoothstep(7.2,8.76,min(crossX,crossZ))*(1.-smoothstep(9.15,9.8,min(crossX,crossZ)));
      vec3 groundTint=mix(greens,soil,ratio);
      groundTint*=1.-rut-.449*grassEdge-.372*damper*wallEdge*inMarket;
@@ -205,7 +226,7 @@ function loam(p: Pen, mask: T.Texture) {
     `,
         )
   }
-  mat.customProgramCacheKey = () => 'tang-loess-4'
+  mat.customProgramCacheKey = () => 'tang-loess-5'
   return mat
 }
 export function layEarth(p: Pen, g: CanvasRenderingContext2D | undefined) {

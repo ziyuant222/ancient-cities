@@ -1,8 +1,9 @@
 import * as T from 'three'
 import type { Pen } from '../pen'
-import { building, dims, type House, type Quality } from './buildings'
-import { Joinery, coating, Surface as S } from './joinery'
-import { scholarTree } from './scholarTree'
+import { building, buildingEnvelope, dims, type House } from './buildings'
+import { coating } from './joinery'
+import { canopyMaterial } from './canopyMaterial'
+import { crownFrame, scholarTree, treeVariants } from './scholarTree'
 
 type Species = House | 'trees'
 type Piece = {
@@ -14,6 +15,7 @@ type Piece = {
   d: number
   a: number
   shade: number
+  variant: number
 }
 type Bin = {
   items: Piece[]
@@ -23,11 +25,6 @@ type Bin = {
   mesh?: T.InstancedMesh
 }
 
-function stems() {
-  const b = new Joinery()
-  b.beam([0, -0.6, 0], [0.18, 6.57, 0], 0.441, '#57402e', S.Wood)
-  return b.finish()
-}
 // A single, stable record drives footprints, collision, roof clearance and all
 // levels of detail. The camera only reassigns records to GPU buffers, never houses.
 export class Districts {
@@ -63,15 +60,22 @@ export class Districts {
     const y = p.ground.elevation(x, z)
     if (this.g) {
       if (!this.objects.has(kind)) this.objects.set(kind, [])
-      this.objects.get(kind)!.push({ x, y, z, w, h, d, a: angle, shade })
+      // Coordinate hashing leaves the city's random stream and planting sites
+      // untouched. Equal-size neighbours still have distinct fork architectures.
+      const hash = Math.imul(Math.round(x * 8), 73856093) ^ Math.imul(Math.round(z * 8), 19349663)
+      const variant = tree ? (hash >>> 0) % treeVariants : 0
+      this.objects.get(kind)!.push({ x, y, z, w, h, d, a: angle, shade, variant })
     }
     const c = Math.abs(Math.cos(angle)),
       s = Math.abs(Math.sin(angle))
     const u = (w * c + d * s) * 0.5,
       v = (d * c + w * s) * 0.5
-    const extent = tree ? 0 : wall ? 0.15 : 1.61
-    const top = y + h + (wall ? 0.8 : tree ? 0 : h * 0.53)
-    p.skyline.raise(x - u - extent, z - v - extent, x + u + extent, z + v + extent, top)
+    const bound = tree ? undefined : buildingEnvelope(kind)
+    const U = bound ? w * bound[0] * c + d * bound[2] * s : u,
+      V = bound ? d * bound[2] * c + w * bound[0] * s : v,
+      margin = tree ? 0 : 0.05,
+      top = y + h * (bound ? bound[1] : 1)
+    p.skyline.raise(x - U - margin, z - V - margin, x + U + margin, z + V + margin, top + margin)
     if (kind === 'gallery') {
       for (const k of [-1, 1]) {
         const dz = k * d * 0.448
@@ -129,27 +133,36 @@ export class Districts {
     if (!this.g) return
     const near = coating(this.p),
       far = coating(this.p, true)
-    this.mats.push(near, far)
+    const foliage = canopyMaterial('leaves', this.p.uniforms)
+    this.mats.push(near, far, foliage)
     for (const [type, items] of this.objects) {
+      if (type === 'trees') {
+        for (let variant = 0; variant < treeVariants; variant++) {
+          const selected = items.filter((item) => item.variant === variant)
+          if (!selected.length) continue
+          const tree = scholarTree(variant)
+          const local: Bin[] = tree.canopies.map((shape) => ({
+            shape,
+            dims: [1, 1, 1],
+            material: foliage,
+            items: [],
+          }))
+          local.push({ shape: tree.branches, dims: [7, 10, 7], material: near, items: [] })
+          local.push({ shape: tree.stems, dims: [7, 10, 7], material: far, items: [] })
+          this.bins.push(...local)
+          this.decks.push({ bins: local, type, items: selected })
+        }
+        this.p.stats.instances += items.length
+        continue
+      }
       const local: Bin[] = []
       const add = (shape: T.BufferGeometry, dims: number[], material: T.Material) => {
         const bin = { shape, dims, material, items: [] }
         local.push(bin)
         this.bins.push(bin)
       }
-      const tree = type === 'trees' ? scholarTree() : undefined
       for (const lod of [0, 1, 2] as const) {
-        if (type === 'trees') {
-          add(
-            lod === 0 ? tree!.leaves : lod === 1 ? this.p.shapes.leaves : this.p.shapes.remote,
-            [1, 1, 1],
-            this.p.materials.leaves,
-          )
-        } else add(building(this.p, type, lod), dims[type], lod === 2 ? far : near)
-      }
-      if (type === 'trees') {
-        add(tree!.branches, [7, 10, 7], near)
-        add(stems(), [7, 10, 7], far)
+        add(building(this.p, type, lod), dims[type], lod === 2 ? far : near)
       }
       this.decks.push({ bins: local, type, items })
       this.p.stats.instances += items.length
@@ -176,7 +189,9 @@ export class Districts {
         if (ds > radius) continue
         const level = ds < nearD ? 0 : ds < midD ? 1 : 2
         bins[level].items.push(it)
-        if (nature) bins[level === 0 ? 3 : 4].items.push(it)
+        // Beyond this range the forks occupy less than a pixel. Keep their
+        // crown, footprint and collider, but don't upload city-wide twigwork.
+        if (nature && ds < 650 ** 2) bins[level === 0 ? 3 : 4].items.push(it)
       }
       for (let i = 0; i < bins.length; i++) this.write(bins[i], i, nature)
     }
@@ -228,20 +243,20 @@ export class Districts {
         sn = Math.sin(q.a)
       a[k] = cs * sw
       a[k + 2] = -sn * sw
-      a[k + 5] = leaves ? sy * (idx === 0 ? 0.629 : 0.64) : sy
+      a[k + 5] = leaves ? (sy * crownFrame.height) / 10 : sy
       a[k + 8] = sn * sd
       a[k + 10] = cs * sd
       a[k + 12] = q.x
-      a[k + 13] = q.y + (leaves ? q.h * 0.725 : 0)
+      a[k + 13] = q.y + (leaves ? (q.h * crownFrame.base) / 10 : 0)
       a[k + 14] = q.z
       a[k + 15] = 1
       const f = q.shade
       if (leaves) {
-        const bark = 0.52 + 0.93 * f,
+        const bark = 0.78 + 0.42 * f,
           fall = f > 0.892 ? (f - 0.892) / 0.108 : 0
-        colors[t] = bark * (0.137 + fall * 0.316)
-        colors[t + 1] = bark * (0.201 + fall * 0.018)
-        colors[t + 2] = bark * 0.049
+        colors[t] = bark * (0.183 + fall * 0.12)
+        colors[t + 1] = bark * (0.245 + fall * 0.018)
+        colors[t + 2] = bark * 0.078
       } else {
         const brightness = 0.64 + 0.64 * f
         colors[t] = brightness

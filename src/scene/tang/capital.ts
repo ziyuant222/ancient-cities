@@ -130,9 +130,86 @@ function grove(city: Districts, x: number, z: number, r: number) {
   city.place('trees', x, z, r * 0.741, r, r * 0.74, city.p.rand(0, 6.283), city.p.rand())
 }
 
+// Four domestic compositions share the same lane setback, not the same roof
+// stretched to fit every plot. Layouts and dimensions are interpretive: no
+// individual house is being attributed to an excavated address.
+function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
+  const p = city.p
+  // Isolate each courtyard from its neighbour's detail and planting choices.
+  p.random(parseInt(revision([p.city.seed, 'dwelling', x, z]), 36), () => {
+    const choice = p.rand(),
+      form = choice < 0.16 ? 'double' : choice < 0.43 ? 'side' : choice < 0.72 ? 'work' : 'compact',
+      shade = p.rand(0.34, 0.84),
+      main = form === 'double' ? 'residence' : form === 'compact' ? 'cottage' : 'home',
+      gateX =
+        x + (form === 'double' ? -0.27 : form === 'work' ? -0.18 : form === 'side' ? 0.2 : 0) * w
+    const W = w * (form === 'double' ? 0.6 : form === 'compact' ? 0.46 : 0.54)
+    city.place(
+      main,
+      x,
+      z - d * 0.249,
+      W,
+      p.rand(0.93, 1.06) * (form === 'double' ? 5.3 : form === 'compact' ? 3.45 : 4),
+      Math.min(10.2, d * 0.18),
+      0,
+      shade,
+    )
+    // Narrow lower wings face into the yard. The service side is longer in a
+    // workyard; a side court instead opens one flank for light and a tree.
+    for (const side of [-1, 1]) {
+      const service = form === 'work' && side === -1,
+        short = form === 'side' && side === 1
+      city.place(
+        service ? 'workshop' : 'cottage',
+        x + side * w * 0.315,
+        z + (short ? -0.062 : 0.015) * d,
+        d * (service ? 0.37 : short ? 0.205 : 0.285),
+        p.rand(3.15, service ? 3.95 : 3.64),
+        Math.min(7.4, w * 0.137),
+        -side * half,
+        shade - (side < 0 ? 0.08 : 0.02),
+      )
+    }
+    if (form !== 'compact') {
+      // A cross-house gives the larger residence two successive courts. Other
+      // lots have an off-axis service room and a visibly open entrance yard.
+      city.place(
+        form === 'double' ? 'home' : form === 'work' ? 'workshop' : 'cottage',
+        x + (form === 'double' ? 0.08 : form === 'work' ? 0.19 : -0.16) * w,
+        z + d * (form === 'double' ? 0.185 : 0.267),
+        w * (form === 'double' ? 0.43 : 0.31),
+        form === 'double' ? 3.88 : 3.27,
+        Math.min(7.6, d * 0.125),
+        Math.PI,
+        shade - 0.09,
+      )
+    }
+    // Three short enclosing walls and a real, unobstructed gate rather than
+    // filling the south edge with another identical, full-width house.
+    city.place('garden', x, z - d * 0.414, w * 0.872, 1.96, 0.63)
+    for (const side of [-1, 1])
+      city.place('garden', x + side * w * 0.436, z - d * 0.006, d * 0.815, 1.98, 0.59, half)
+    const gateWidth = Math.min(6.2, w * 0.15),
+      frontZ = z + d * 0.402,
+      left = x - w * 0.436,
+      right = x + w * 0.436
+    for (const [a, b] of [
+      [left, gateX - gateWidth / 2],
+      [gateX + gateWidth / 2, right],
+    ])
+      if (b - a > 0.5) city.place('garden', (a + b) / 2, frontZ, b - a, 1.88, 0.59)
+    // The low tie beam is below the eave height: at 4.24 m eaves its underside
+    // clears 3.25 m, leaving room above a mounted rider rather than just a camera.
+    city.place('portal', gateX, frontZ, gateWidth, 4.24, 2.34, 0, shade)
+    // Plant the open corner rather than a wing or the entrance's riding line.
+    if (form !== 'double' && p.rand() < 0.71)
+      grove(city, x + (form === 'side' ? 0.12 : -0.12) * w, z + d * 0.015, p.rand(5.7, 9.8))
+  })
+}
+
 // Separate four open cross-streets and narrow lanes from private courtyards.
 // 16 subdivisions are a planning pattern, not an inventory of excavated homes.
-function residential(city: Districts, zone: Zone) {
+export function residential(city: Districts, zone: Zone) {
   const [x, z, w, d] = zone.rect,
     p = city.p
   const court = zone.kind === 'court',
@@ -219,60 +296,7 @@ function residential(city: Districts, zone: Zone) {
           for (let k = 0; k < 3; k++)
             grove(city, X + p.rand(-15, 15), Z + p.rand(-10, 10), p.rand(5.4, 12.4))
         }
-      } else {
-        const mansion = p.rand() < 0.142
-        const theta = mansion ? 0 : p.rand(-0.017, 0.017)
-        const center = X + p.rand(-0.033, 0.033) * spacing
-        const style = p.rand(),
-          width = spacing * (mansion ? 0.544 : p.rand(0.403, 0.528))
-        const H = mansion ? p.rand(6.7, 8.3) : p.rand(3.57, 4.83)
-        city.place(
-          mansion ? 'loft' : 'home',
-          center,
-          Z - deep * 0.247,
-          width,
-          H,
-          Math.min(10.2, deep * 0.195),
-          theta,
-          style,
-        )
-        for (const dir of [-1, 1]) {
-          if (mansion || p.rand() > 0.204)
-            city.place(
-              'home',
-              center + dir * spacing * 0.311,
-              Z,
-              deep * p.rand(0.215, 0.31),
-              p.rand(3.26, 4.61),
-              Math.min(9.6, spacing * 0.15),
-              -dir * half,
-              style,
-            )
-          if (p.rand() < 0.618) {
-            const a = Z + deep * p.rand(-0.049, 0.113)
-            grove(city, center + dir * 0.143 * spacing, a, p.rand(5.8, 12.9))
-            if (p.rand() < 0.237)
-              grove(city, center + dir * 0.162 * spacing, a - 4.82, p.rand(4.66, 9.1))
-          }
-        }
-        if (mansion || p.rand() < 0.668)
-          city.place(
-            'home',
-            center,
-            Z + deep * 0.259,
-            spacing * 0.441,
-            p.rand(3.46, 4.01),
-            Math.min(8.4, deep * 0.13),
-            Math.PI,
-            style,
-          )
-        // One boundary per shared property line keeps alley openings clear.
-        if (mansion || i % 3 !== 1 || j % 4 === 0) {
-          city.place('garden', center, Z - deep * 0.391, spacing * 0.854, 2.04, 0.746)
-          for (const dir of [-1, 1])
-            city.place('garden', center + dir * spacing * 0.418, Z, deep * 0.772, 2.12, 0.673, half)
-        }
-      }
+      } else dwelling(city, X, Z, spacing, deep)
     }
 }
 

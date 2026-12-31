@@ -38,7 +38,19 @@
 
 从空中看，坊墙把宅院分成大片街坊，越过坊墙才能看到院落里更细的巷道。坊的开门方向、尺度差异、十字街和分区参考[游学华《唐代长安城建筑规模与设计规划初探》](https://www.cuhk.edu.hk/ics/journal/articles/v26p111.pdf#page=25)。城内各坊的宅第、空地和树木按规则生成，有些街坊只有近似轮廓。南面远山的方位参考[西安自然地理](https://www.xa.gov.cn/sq/csgk/zrdl/1.html)。
 
+普通坊屋现在分别使用低矮住屋、五间正房和作坊模板，再组合成紧凑院、偏院、作坊院或双进院。院门留出通道，厢房低于正房，侧窗、墙裙和门框在近中景保留。每座宅院按自己的坐标生成，修改邻居不会重新排列它的房屋。这些组合用于改善重复造型，不能据此认定某一坊实际存在这样的宅第。
+
+| 西南普通坊 · 修改前 | 同机位 · 修改后 |
+| --- | --- |
+| ![旧版重复宅院](images/changan-ward-before.jpg) | ![偏置院门与不同宅屋组合](images/changan-ward-detail.jpg) |
+
 含元殿从两侧龙尾道登台。柱网、出檐、铺作、板门、直棂和瓦垄分开建造。柱和石础的比例参考[大明宫研究](https://www.aisixiang.com/data/98143.html)，木门和直棂旁参[佛光寺东大殿资料](https://www.edb.gov.hk/attachment/sc/curriculum-development/kla/pshe/references-and-resources/ethics-and-religious-studies/Nan_Lian_Garden/3iii_sc.pdf#page=2)。同朝不同地点的木构只能提供比较。黑灰瓦、绿琉璃剪边、方形泡钉、鸱尾和莲花瓦当的依据与局限逐项列在[构件说明](materials.md#唐长安)。
+
+含元殿以北的两进殿群补上了侧廊、门廊和低附属房，让院落之间的关系更清楚；丹凤门至含元殿的六百一十米前庭仍保持开阔。北院新增构件的尺寸和布局属于推演，不作为宣政殿、紫宸殿的测绘复原。
+
+| 含元殿北侧 · 修改前 | 同机位 · 修改后 |
+| --- | --- |
+| ![旧版北侧孤立殿屋](images/changan-courts-before.jpg) | ![连接北侧殿群的廊庑](images/changan-courts-detail.jpg) |
 
 | [丹凤门脊端](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=chiwei) | [太液池水榭的瓦当](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=lotustile) |
 | --- | --- |
@@ -47,6 +59,10 @@
 ## 西市街面的尺度
 
 西市的井字街留出车马走的中段。路两边有沟、铺面和临街货案。东北十字街的车辙间距参考[陕西历史博物馆所载发掘信息](https://www.sxhm.com/info/industry/detail/13160.html)，约 1.3 米。排水沟取较早的木构做法，[后期石板盖沟资料](https://www.chinaqw.com/zhwh/kgfj/200611/29/53267.shtml)用于对比。沟盖分段、车辙深浅和磨损轨迹是造型选择。
+
+道路材质沿同一份道路数据区分夯实路心和松土路肩，路口先画各条路的边缘，再画路心，避免出现横向色带。零散小石只用于路肩近景，避开水面、路口和地标入口；它们不是新铺设的石路，也不改变骑行碰撞。
+
+行道树使用三套固定枝冠模板，近、中、远景共用叶簇的位置。叶纹的透明边缘同时用于绘制和投影，远处按纹理缩小后的覆盖率保留树冠；六百五十米外省去枝干几何。含元殿前的松树另用分层针叶簇，仍保留原种植位置。树形、种植密度与季节设色均属环境演绎。
 
 市场内可见帛匹、货架、陶瓷器、饼食、茶釜、手推车和驮货。茶炉和器具旁参[中国国家博物馆的茶具资料](https://www.chnmuseum.cn/zp/zpml/201812/t20181218_26045.shtml)与[故宫博物院关于唐代茶器的研究](https://www.dpm.org.cn/Uploads/File/2021/07/23/u60fa9714c2a13.pdf)。器物的复原与铺位的确认是两个问题。招幌用字、店铺位置、货品组合和煮茶动作均属演绎。
 

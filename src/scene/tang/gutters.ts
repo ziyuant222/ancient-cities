@@ -2,6 +2,90 @@ import type { Pen } from '../pen'
 import { randomSource } from '../geometry'
 import { Fixtures } from './fixtures'
 import { Surface as S, type Joinery } from './joinery'
+import { insideLot, segDistance, type Ground } from '../plan'
+
+// Loose earth and small stones are dressing, never a new obstacle or a claim
+// about excavated paving. Seed each road locally so editing another road does
+// not reshuffle the rest of the city.
+export function roadMargins(ground: Ground) {
+  const roads = ground.segments.filter((s) => s.kind === 'road' || s.kind === 'avenue')
+  const items: {
+    x: number
+    z: number
+    a: number
+    scale: number
+    segment: number
+    variant: number
+  }[] = []
+  for (const road of roads) {
+    if (road.length < 18 || road.w < 7) continue
+    const rng = randomSource(
+      ground.city.seed ^
+        Math.round(road.a[0] * 71 + road.a[1] * 113 + road.b[0] * 37 + road.b[1] * 19),
+    )
+    const segment = ground.segments.indexOf(road)
+    for (let t = 9; t < road.length - 9; t += 19 + rng() * 19)
+      for (const sign of [-1, 1]) {
+        const n = sign * (road.w / 2 - 0.65 + rng() * 1.92)
+        const x = road.a[0] + (road.dx * t + road.dz * n) / road.length
+        const z = road.a[1] + (road.dz * t - road.dx * n) / road.length
+        if (
+          ground.wet(x, z, 1) ||
+          ground.inApproach(x, z, 2) ||
+          ground.height(x, z) === null ||
+          ground.city.sites.some((f) => insideLot(f, x, z, 2)) ||
+          roads.some((r) => r !== road && segDistance(r, x, z) <= r.w / 2 + 3)
+        )
+          continue
+        items.push({
+          x,
+          z,
+          a: Math.atan2(road.dx, road.dz),
+          scale: 0.55 + rng() * 0.55,
+          segment,
+          variant: Math.floor(rng() * 3),
+        })
+      }
+  }
+  return items
+}
+
+function shoulderStones(p: Pen) {
+  const deck = new Fixtures(p, '')
+  for (const it of roadMargins(p.ground))
+    deck.stamp(
+      '路肩散石' + it.variant,
+      { ...it, y: p.ground.elevation(it.x, it.z) + 0.066 },
+      (b) => {
+        const rng = randomSource(719 + it.variant * 211)
+        for (let j = 0; j < 9; j++) {
+          const x = (rng() - 0.5) * 0.64,
+            z = (rng() - 0.5) * 2.4,
+            w = 0.034 + rng() * 0.115,
+            h = 0.018 + rng() * 0.027
+          b.box(
+            x,
+            h * 0.42,
+            z,
+            w,
+            h,
+            w * 0.71,
+            j % 3 ? '#97846b' : '#716e5a',
+            S.Stone,
+            rng() * 3.14,
+            0.12,
+          )
+        }
+      },
+      115,
+      it.scale,
+      it.scale,
+      it.scale,
+      '#ffffff',
+      false,
+    )
+  deck.finish()
+}
 
 // Reconstructed from separate observations. A 3 m mouth is typical in
 // accounts of the road, the surviving east section is about 0.8 m deep.
@@ -105,6 +189,7 @@ export function avenueside(p: Pen) {
 // All placements are seeded independently of the houses and traffic routes.
 export function verges(p: Pen) {
   if (!p.textures) return
+  shoulderStones(p)
   const rng = randomSource(44913)
   const colors = ['#7b7a3a', '#686b32', '#949052', '#a78d41', '#686742', '#a69c57']
   const bunch = (x: number, z: number, k: number, y = p.ground.elevation(x, z)) => {

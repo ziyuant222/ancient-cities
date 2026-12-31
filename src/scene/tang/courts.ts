@@ -179,9 +179,28 @@ export function palacePrecinct(city: Districts) {
   ]) {
     city.place('court', x, z - dist, width, h, 27, 0, 0.79)
     for (const dir of [-1, 1]) {
-      city.place('court', x + dir * 57, z - dist, 24, 8.9, 16)
-      run(city, 'boundary', x + dir * 112, z - dist, 86, 5.11, 3.4)
+      city.place(
+        'court',
+        x + dir * 103,
+        z - dist + 17,
+        dist === 300 ? 38 : 48,
+        7.86,
+        14,
+        -dir * quarter,
+        0.64,
+      )
+      // Low subsidiary rooms give the large halls a readable hierarchy. They
+      // belong to the northern courts, never to the 610 m ceremonial forecourt.
+      city.place('residence', x + dir * 95, z - dist - 39, 26, 5.12, 11, 0, 0.56)
     }
+  }
+  // Continue the existing flank corridors instead of scattering isolated
+  // pavilions. These enclosure proportions are interpretive, not new claims
+  // about the footprints of Xuanzheng or Zichen halls.
+  for (const dir of [-1, 1]) run(city, 'gallery', x + dir * 159, z - 425, 250, 4.47, 4.61, quarter)
+  for (const dist of [380, 550]) {
+    for (const dir of [-1, 1]) run(city, 'gallery', x + dir * 88.5, z - dist, 142, 4.47, 4.61)
+    city.place('portal', x, z - dist, 35, 6.37, 8.6, 0, 0.67)
   }
 }
 export function upperCourt(city: Districts, zone: Zone) {

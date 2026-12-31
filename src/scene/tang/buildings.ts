@@ -11,6 +11,9 @@ export type House =
   | 'gallery'
   | 'inn'
   | 'home'
+  | 'cottage'
+  | 'residence'
+  | 'workshop'
   | 'loft'
   | 'court'
   | 'front'
@@ -25,6 +28,9 @@ export const dims: Record<House, XYZ> = {
   gallery: [18, 4, 4.2],
   inn: [14.08, 10.13, 12.44],
   home: [14, 4, 8],
+  cottage: [10, 3.45, 6.4],
+  residence: [18, 5.3, 10.8],
+  workshop: [12, 3.7, 7.2],
   loft: [14, 7.5, 8],
   court: [26, 7.7, 14],
   front: [12, 4.55, 8],
@@ -430,7 +436,7 @@ function inn(b: Joinery, lod: Quality) {
   }
 }
 
-export function building(p: Pen, type: House, lod: Quality) {
+export function building(p: Pen | undefined, type: House, lod: Quality) {
   const b = new Joinery()
   if (type === 'gallery') {
     const red = '#762e21'
@@ -482,7 +488,10 @@ export function building(p: Pen, type: House, lod: Quality) {
     front = type === 'upper' || type === 'front',
     court = type === 'court',
     portal = type === 'portal',
-    tower = type === 'canopy'
+    tower = type === 'canopy',
+    domestic = ['home', 'cottage', 'residence', 'workshop'].includes(type),
+    modest = type === 'cottage' || type === 'workshop',
+    residence = type === 'residence'
   const wood = court
     ? '#883523'
     : type === 'upper'
@@ -493,10 +502,39 @@ export function building(p: Pen, type: House, lod: Quality) {
           ? '#6d3a28'
           : '#63432b'
   const hue =
-    type === 'upper' ? '#494749' : type === 'home' ? '#575651' : court ? '#383d3e' : roofGray
-  const hip = court ? 0.53 : tower ? 0.86 : portal ? 0.49 : tall ? 0.33 : 0.049
-  const r = portal ? 1.81 : court ? 4.84 : tower ? 3.12 : tall ? 2.73 : 2.25
-  const over = court ? 3.65 : 1.39
+    type === 'cottage'
+      ? '#666158'
+      : type === 'workshop'
+        ? '#53504b'
+        : type === 'upper'
+          ? '#494749'
+          : type === 'home'
+            ? '#575651'
+            : court
+              ? '#383d3e'
+              : roofGray
+  const hip = court ? 0.53 : tower ? 0.86 : portal ? 0.49 : residence ? 0.38 : tall ? 0.33 : 0.049
+  // Plain houses have lower pitched roofs and restrained eaves, not palace
+  // brackets scaled down. These are typological models, not surveyed dwellings.
+  const r =
+    type === 'cottage'
+      ? 1.38
+      : type === 'workshop'
+        ? 1.5
+        : residence
+          ? 1.85
+          : type === 'home'
+            ? 1.65
+            : portal
+              ? 1.81
+              : court
+                ? 4.84
+                : tower
+                  ? 3.12
+                  : tall
+                    ? 2.73
+                    : 2.25
+  const over = court ? 3.65 : type === 'cottage' ? 0.78 : type === 'workshop' ? 0.94 : 1.39
   const spanZ = front ? 2.41 : d * 0.44
   eaves(b, w + over * 2, d + over * 2, h, r, hip, lod, wood, hue)
   const bodyD = portal ? 0 : front ? d * 0.71 : d * 0.87
@@ -510,16 +548,16 @@ export function building(p: Pen, type: House, lod: Quality) {
         b.quad(
           [-x, -0.43, dir * z],
           [x, -0.43, dir * z],
-          [x, height + 1, dir * z],
-          [-x, height + 1, dir * z],
+          [x, h - 0.16, dir * z],
+          [-x, h - 0.16, dir * z],
           front ? '#765941' : white,
           S.Lime,
         )
         b.quad(
           [dir * x, -0.43, -z],
           [dir * x, -0.43, z],
-          [dir * x, height + 1, z],
-          [dir * x, height + 1, -z],
+          [dir * x, h - 0.16, z],
+          [dir * x, h - 0.16, -z],
           white,
           S.Lime,
         )
@@ -527,7 +565,7 @@ export function building(p: Pen, type: House, lod: Quality) {
     } else for (const side of [-1, 1]) b.box(side * w * 0.41, h * 0.5, 0, 1, h, 2, wood)
     return b.finish()
   }
-  const n = court ? 7 : tower ? 2 : 3
+  const n = court ? 7 : residence ? 5 : tower ? 2 : 3
   if (!portal) {
     if (front && !lod) {
       // Masked recesses cast actual shadows in the shop, including behind the shutters.
@@ -538,6 +576,10 @@ export function building(p: Pen, type: House, lod: Quality) {
       b.box(0, 3.812, back, w - 0.29, 0.38, bodyD, wood)
     } else b.box(0, height * 0.5 - 0.355, back, w - 0.22, height + 0.71, bodyD, white, S.Lime)
     b.box(0, -0.079, back, w + 0.24, 0.896, bodyD + 0.31, '#726958', S.Stone)
+    if (domestic) {
+      b.box(0, 0.37, back, w + 0.1, 0.36, bodyD + 0.17, '#8a7864', S.Brick)
+      b.box(0, 0.574, back, w + 0.16, 0.083, bodyD + 0.22, '#a08a6e', S.Stone)
+    }
     b.box(0, h - 0.375, 0, w + 0.24, 0.78, d + 0.136, dark)
     if (tall) {
       eaves(b, w + 1.92, d + 2.84, 4.07, 1.06, 0.06, lod, wood)
@@ -574,7 +616,20 @@ export function building(p: Pen, type: House, lod: Quality) {
           12,
           court ? 2.28 : 1,
         )
-        bracket(b, x, h - (court ? 1.51 : 0.99), z, court ? 1.57 : 1, wood, side)
+        if (modest) {
+          b.box(x, h - 0.55, z, 0.58, 0.18, 0.37, wood)
+          b.box(x, h - 0.35, z + side * 0.18, 0.22, 0.16, 0.91, wood)
+          b.beam([x, h - 1.09, z], [x, h - 0.31, z + side * 0.58], 0.13, wood)
+        } else
+          bracket(
+            b,
+            x,
+            h - (court ? 1.51 : 0.99),
+            z,
+            court ? 1.57 : domestic ? 0.73 : 1,
+            wood,
+            side,
+          )
         if (front && side === 1) {
           b.box(x, 3.08, 3.105, 0.161, 0.221, 2.13, wood)
           b.beam([x, 2.37, 3.84], [x, 3.1, 4.67], 0.095, wood)
@@ -589,7 +644,7 @@ export function building(p: Pen, type: House, lod: Quality) {
       const base = level ? 4.63 : 0.38,
         ceil = level ? h - 1.17 : tall ? 3.51 : h - (court ? 1.51 : 1.04),
         H = ceil - base
-      const full = level || j !== 1
+      const full = level || j !== (type === 'workshop' ? 0 : Math.floor(n / 2))
       if (front && !level) {
         b.box(
           mid,
@@ -680,6 +735,22 @@ export function building(p: Pen, type: House, lod: Quality) {
                 '#a58343',
                 S.Brass,
               )
+          if (domestic && !full) {
+            // Door cheeks, a raised threshold and a shallow lintel reveal remain
+            // inside the existing solid footprint; no imaginary walk-through door.
+            for (const sign of [-1, 1])
+              b.box(
+                mid + sign * (bay * 0.5 - 0.16),
+                base + H * 0.5,
+                z + 0.26,
+                0.19,
+                H + 0.16,
+                0.24,
+                dark,
+              )
+            b.box(mid, base, z + 0.27, bay - 0.05, 0.18, 0.29, '#9a866b', S.Stone)
+            b.box(mid, ceil + 0.04, z + 0.26, bay + 0.12, 0.17, 0.27, dark)
+          }
         }
       }
     }
@@ -695,7 +766,7 @@ export function building(p: Pen, type: House, lod: Quality) {
       const X = x + w / (n * 2)
       for (const Y of tall ? [2.22, 5.98] : [h * 0.548]) {
         const width = (w / n) * 0.632
-        if ((i !== 1 || tall) && (Y > 4.5 || front || court)) {
+        if ((i !== Math.floor(n / 2) || tall) && (Y > 4.5 || front || court || domestic)) {
           b.box(X, Y, rear - 0.087, width, 1.393, 0.148, wood)
           b.box(X, Y, rear - 0.176, width - 0.154, 1.19, 0.086, '#745c3b', S.Window)
           if (!lod)
@@ -706,6 +777,26 @@ export function building(p: Pen, type: House, lod: Quality) {
     }
     for (const yy of tall ? [0.65, 3.563, 4.71, h - 0.97] : [0.61, h - 0.97])
       b.box(0, yy, rear - 0.13, w + 0.09, 0.196, 0.162, wood)
+  }
+  if (domestic) {
+    // Side windows and lime panels are visible between adjoining courtyard
+    // wings. Retain their recessed dark/light masses at district distance.
+    for (const sign of [-1, 1]) {
+      const X = sign * (w * 0.5 - 0.03),
+        Y = h * 0.555,
+        span = bodyD * (modest ? 0.3 : 0.26)
+      for (const side of modest ? [0] : [-1, 1]) {
+        const Z = side * bodyD * 0.245
+        b.box(X, Y, Z, 0.18, h * 0.36, span + 0.18, wood)
+        b.box(X + sign * 0.104, Y, Z, 0.065, h * 0.3, span, '#897355', S.Window)
+        if (!lod) {
+          for (let k = -2; k <= 2; k++)
+            b.box(X + sign * 0.15, Y, Z + k * span * 0.19, 0.087, h * 0.315, 0.055, wood)
+          for (const dir of [-1, 1])
+            b.box(X + sign * 0.15, Y + dir * h * 0.161, Z, 0.12, 0.075, span + 0.16, wood)
+        }
+      }
+    }
   }
   if (!lod && !portal) {
     for (const q of [-1, 1]) {
@@ -734,4 +825,25 @@ export function building(p: Pen, type: House, lod: Quality) {
     rail(b, 0, 4.55, 4.08, w, wood, 6)
   }
   return b.finish()
+}
+
+const envelopes = new Map<House, XYZ>()
+// Normalized half-width, roof top and half-depth of the actual timber/roof
+// template. Reuse this for stretched and rotated instances: a fixed 1.61 m
+// padding cannot cover a broad hall's eaves or a tall roof's ceramic finial.
+export function buildingEnvelope(type: House): XYZ {
+  const cached = envelopes.get(type)
+  if (cached) return cached
+  const shape = building(undefined, type, 0)
+  shape.computeBoundingBox()
+  const { min, max } = shape.boundingBox!,
+    [w, h, d] = dims[type]
+  const envelope: XYZ = [
+    Math.max(Math.abs(min.x), Math.abs(max.x)) / w,
+    max.y / h,
+    Math.max(Math.abs(min.z), Math.abs(max.z)) / d,
+  ]
+  shape.dispose()
+  envelopes.set(type, envelope)
+  return envelope
 }
