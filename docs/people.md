@@ -82,6 +82,8 @@ ERA=tang ACTORS=shawl,elder OUT=.local/sample node scripts/cast/build.mjs
 node scripts/cast/build.mjs
 ```
 
+从零开始配音，可以跟着[用 Qwen3-TTS 给《城阙志》人物配音](qwen3-tts.md)先生成西市的两句对白，再批量生成整套候选录音。
+
 **修改一条录音。** [台词清单](../scripts/cast/lines.json)中的 `f`、`m` 表示两个声音组。新录音请标明来源和公开分发许可，使用合成声音要说明合成工具。网页只需已发布的 MP3 和配套时间表，下面的再制作步骤不影响正常编译。
 
 1. 把全套原始声音放进本地目录。命名如 `potAsk-f.wav`、`potAnswer-m.wav`。同目录的 `lines.json` 可覆盖项目清单，完整稿要同步回项目。原始合成工程、声线模型和 WAV 母带不随站点分发。

@@ -10,7 +10,7 @@
 
 [西市选瓷 · 7 秒带声实机](https://ziyuant222.github.io/ancient-cities/people.mp4) · [18 秒四城人物跟拍](https://ziyuant222.github.io/ancient-cities/cast.mp4) · [长安实机短片 · 82 秒](https://ziyuant222.github.io/ancient-cities/changan.mp4) · [四城实机演示 · 33 秒静音](https://ziyuant222.github.io/ancient-cities/tour.mp4)　短片以每秒 24 帧从同一个三维场景采集，三段有声短片含原创对白和 AI 合成的普通话人声。游城时不会自动下载视频。
 
-**街巷人物**　[到瓷摊听一问一答](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) · [看驼队过街](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) · [人物系统、实机对照与贡献指南](docs/people.md)
+**街巷人物**　[到瓷摊听一问一答](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) · [看驼队过街](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) · [人物系统、实机对照与贡献指南](docs/people.md) · [用 Qwen3-TTS 给人物配音](docs/qwen3-tts.md)
 
 | 客人双手托盏 | 老者回话 |
 | --- | --- |
