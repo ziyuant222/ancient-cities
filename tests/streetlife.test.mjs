@@ -550,8 +550,10 @@ test('里坊门道、慈恩寺南门、假空档与用地浓淡形成可信结�
   assert.ok(cienWest < south, '寺坊混合用地应低于普通南坊宅院密度')
   assert.ok(parkWard < north, '临曲江坊保留田圃/林地梯度: ' + parkWard.toFixed(1))
   assert.ok(
-    pen.stats.houses > 84000 && pen.stats.houses < 87500,
-    '不应为繁华全城加密: ' + pen.stats.houses,
+    // Connected ordinary parcels replace the rejected detached-estate fabric;
+    // temple / southern density gradients above still constrain the land use.
+    pen.stats.houses > 145000 && pen.stats.houses < 160000,
+    '普通坊连续宅院的实例预算: ' + pen.stats.houses,
   )
 })
 

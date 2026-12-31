@@ -3,6 +3,114 @@ import { randomSource } from '../geometry'
 import { Fixtures } from './fixtures'
 import { Surface as S, type Joinery } from './joinery'
 import { insideLot, segDistance, type Ground } from '../plan'
+import type { Districts } from './districts'
+
+// Interpretive shallow earth shoulders/swales, NOT an extrapolation of the
+// surveyed Zhuque trench depth. Gate crossings interrupt both ditch and shade.
+export function streetEdgePlan(ground: Ground) {
+  const roads = ground.segments.filter((s) => s.kind === 'road' || s.kind === 'avenue')
+  const gates: [number, number][] = []
+  for (const zone of ground.plan.zones) {
+    if (zone.kind !== 'ward') continue
+    const [x, z, w, d] = zone.rect
+    gates.push([x, z + d / 2], [x + w, z + d / 2])
+    if (w > 800) gates.push([x + w / 2, z], [x + w / 2, z + d])
+    const shrine = ground.city.sites.find(
+      (f) => f.id === 'dayan' && f.at[0] > x && f.at[0] < x + w && f.at[1] > z && f.at[1] < z + d,
+    )
+    const temple =
+      shrine &&
+      ground.plan.zones.find(
+        (q) =>
+          q.kind === 'court' &&
+          shrine.at[0] > q.rect[0] &&
+          shrine.at[0] < q.rect[0] + q.rect[2] &&
+          shrine.at[1] > q.rect[1] &&
+          shrine.at[1] < q.rect[1] + q.rect[3],
+      )
+    if (temple) gates.push([temple.rect[0] + temple.rect[2] / 2, z + d])
+  }
+  const items: {
+    x: number
+    z: number
+    a: number
+    segment: number
+    tree: boolean
+    height: number
+    shade: number
+  }[] = []
+  for (const road of roads) {
+    if (road.w < 35 || road.w === 127 || road.length < 60) continue
+    const segment = ground.segments.indexOf(road),
+      rng = randomSource(
+        ground.city.seed ^
+          Math.round(road.a[0] * 71 + road.a[1] * 113 + road.b[0] * 37 + road.b[1] * 19),
+      )
+    for (let t = 15, step = 0; t < road.length - 15; t += 10, step++)
+      for (const sign of [-1, 1]) {
+        const offset = sign * (road.w / 2 + 2),
+          x = road.a[0] + (road.dx * t + road.dz * offset) / road.length,
+          z = road.a[1] + (road.dz * t - road.dx * offset) / road.length,
+          height = 8.5 + rng() * 4,
+          shade = 0.38 + rng() * 0.38
+        if (
+          ground.wet(x, z, 3) ||
+          ground.inApproach(x, z, 8) ||
+          ground.city.sites.some((f) => insideLot(f, x, z, 8)) ||
+          gates.some(([X, Z]) => Math.hypot(X - x, Z - z) < 16) ||
+          roads.some((r) => r !== road && segDistance(r, x, z) <= r.w / 2 + 9)
+        )
+          continue
+        items.push({
+          x,
+          z,
+          a: Math.atan2(road.dx, road.dz),
+          segment,
+          tree: road.w < 70 && step % 2 === 0,
+          height,
+          shade,
+        })
+      }
+  }
+  return items
+}
+
+export function streetEdges(city: Districts) {
+  const p = city.p,
+    deck = new Fixtures(p, '')
+  for (const it of streetEdgePlan(p.ground)) {
+    const road = p.ground.segments[it.segment],
+      // Local x points across the shoulder. Plant outward of the shallow swale.
+      side = Math.sign((it.x - road.a[0]) * road.dz - (it.z - road.a[1]) * road.dx),
+      X = it.x + ((side * road.dz) / road.length) * 2.6,
+      Z = it.z - ((side * road.dx) / road.length) * 2.6
+    if (
+      it.tree &&
+      p.ground.height(X, Z) !== null &&
+      !p.ground.inApproach(X, Z, 8) &&
+      !p.ground.onRoute(X, Z, 3) &&
+      !p.city.sites.some((f) => insideLot(f, X, Z, 8))
+    )
+      city.place('trees', X, Z, it.height * 0.72, it.height, it.height * 0.72, it.a, it.shade)
+    deck.stamp(
+      '夯土街缘',
+      { ...it, y: p.ground.elevation(it.x, it.z) + 0.045 },
+      (b) => {
+        // A narrow dark earth bed, softly raised earth banks, no stone kerb.
+        b.box(0, 0.018, 0, 1.25, 0.045, 10.08, '#71624b', S.Earth)
+        for (const side of [-1, 1])
+          b.box(side * 0.96, 0.055, 0, 0.72, 0.11, 10.08, '#a38a63', S.Earth)
+      },
+      2100,
+      1,
+      1,
+      1,
+      '#ffffff',
+      false,
+    )
+  }
+  deck.finish()
+}
 
 // Loose earth and small stones are dressing, never a new obstacle or a claim
 // about excavated paving. Seed each road locally so editing another road does

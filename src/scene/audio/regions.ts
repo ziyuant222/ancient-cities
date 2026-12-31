@@ -172,27 +172,39 @@ export function groundAttenuation(height: number) {
   return 1 / (1 + Math.pow(h / 42, 1.55))
 }
 
+/** Faint wind plus one local detail; incidental avenue birds stay below admission. */
 export function ambientTargets(
   weights: RegionWeights,
   height: number,
+  previous?: AmbientLayer,
 ): Record<AmbientLayer, number> {
   const attenuation = groundAttenuation(height)
-  return {
-    market: weights.market * attenuation,
-    street: weights.street * attenuation,
-    woods: weights.woods * attenuation,
-    water: weights.water * attenuation,
-    night: weights.night * attenuation,
+  const targets = { market: 0, street: 0.07 * attenuation, woods: 0, water: 0, night: 0 }
+  let selected: AmbientLayer | undefined
+  let best = 0.25
+  for (const layer of ['market', 'water', 'night', 'woods'] as const) {
+    if (weights[layer] > best) {
+      selected = layer
+      best = weights[layer]
+    }
   }
+  // Retain a still-local sound unless the challenger is meaningfully stronger.
+  if (
+    previous &&
+    previous !== 'street' &&
+    weights[previous] > 0.22 &&
+    weights[previous] + 0.15 >= best
+  )
+    selected = previous
+  if (selected) targets[selected] = weights[selected] * attenuation
+  return targets
 }
 
-/** Equal-power crossfade keeps the score level steady between day and night. */
-export function musicTargets(night: number) {
+/** Independent arrangements are alternatives, not compatible musical stems. */
+export function musicTargets(night: number, previous: 'day' | 'night' = 'day') {
   const level = clamp01(night)
-  if (level <= 0) return { day: 1, night: 0 }
-  if (level >= 1) return { day: 0, night: 1 }
-  const angle = level * Math.PI * 0.5
-  return { day: Math.cos(angle), night: Math.sin(angle) }
+  const selected = previous === 'day' ? level >= 0.6 : level > 0.4
+  return selected ? { day: 0, night: 1 } : { day: 1, night: 0 }
 }
 
 export function hoofCadence(speed: number) {

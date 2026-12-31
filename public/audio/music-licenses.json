@@ -1,0 +1,46 @@
+{
+  "catalogURL": "https://incompetech.com/music/royalty-free/pieces.json",
+  "verifiedOn": "2026-12-31",
+  "licenseText": "CC-BY-4.0.txt",
+  "processing": "Full recordings, no cropping, looping, remixing or time stretching; two-pass linear loudness normalization to -24 LUFS, true-peak ceiling -3 dBTP, LRA target 11; 20 ms safety fades at file edges; 128 kbps stereo MP3 at 44.1 kHz.",
+  "tracks": [
+    {
+      "file": "bgm-day.mp3",
+      "title": "Guzheng City",
+      "artist": "Kevin MacLeod",
+      "isrc": "USUAN2100001",
+      "sourcePage": "https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN2100001",
+      "sourceURL": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Guzheng%20City.mp3",
+      "sourceSha256": "7d117a43cad22ff05b32340f2bd331368c48342f503eab85b1e5c403043d4be6",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "credit": "Guzheng City — Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License.",
+      "creatorInstruments": "Guzheng, Percussion (Dhol)",
+      "creatorFeel": "Bright, Calming, Relaxed",
+      "sourceCacheName": "guzheng-city.mp3",
+      "outputDuration": 114.076735,
+      "outputBytes": 1826493,
+      "outputSha256": "56ccae942e933759075d65be023c662ea4b5e2ad128471d5c2ed526a3cc36636",
+      "measuredLUFS": -24.45,
+      "measuredTruePeak": -7.25
+    },
+    {
+      "file": "bgm-night.mp3",
+      "title": "Ripples",
+      "artist": "Kevin MacLeod",
+      "isrc": "USUAN1100691",
+      "sourcePage": "https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN1100691",
+      "sourceURL": "https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ripples.mp3",
+      "sourceSha256": "a2a2c0df863955d4ae4801aae7cf51c716e255aadfd7e87419228c5c5182c87c",
+      "license": "https://creativecommons.org/licenses/by/4.0/",
+      "credit": "Ripples — Kevin MacLeod (incompetech.com). Licensed under Creative Commons: By Attribution 4.0 License.",
+      "creatorInstruments": "Koto (instrument field); guzheng (prose description) — creator metadata is inconsistent, so this project claims only plucked-string music, not a verified historical Chinese instrument performance.",
+      "creatorFeel": "Calming, Mystical, Relaxed",
+      "sourceCacheName": "ripples.mp3",
+      "outputDuration": 205.453061,
+      "outputBytes": 3288504,
+      "outputSha256": "562e2fc7a88bab2f3683a8ca9bb224076c87156f8ce9965158a40505af7c6075",
+      "measuredLUFS": -24.45,
+      "measuredTruePeak": -6.64
+    }
+  ]
+}

@@ -189,6 +189,8 @@ class FakeMedia {
     this.preload = 'auto'
     this.loop = false
     this.paused = true
+    this.ended = false
+    this.currentTime = 0
     this.plays = 0
     this.pauses = 0
     this.listeners = new Map()
@@ -197,6 +199,7 @@ class FakeMedia {
   }
   play() {
     this.plays++
+    this.ended = false
     if (this.errorOnPlay) {
       queueMicrotask(() => this.dispatch('error'))
       return Promise.resolve()
@@ -213,6 +216,11 @@ class FakeMedia {
   pause() {
     this.pauses++
     this.paused = true
+  }
+  finish() {
+    this.ended = true
+    this.paused = true
+    this.dispatch('ended')
   }
   addEventListener(type, fn) {
     if (!this.listeners.has(type)) this.listeners.set(type, new Set())
@@ -300,7 +308,9 @@ function pathFromMedia(ctx, file) {
 }
 
 function lastTarget(node) {
-  const events = node.gain.events.filter((event) => event.type === 'target')
+  const events = node.gain.events.filter(
+    (event) => event.type === 'target' || event.type === 'linear',
+  )
   return events.at(-1)
 }
 
@@ -404,7 +414,7 @@ test('regions | market, main street, shaded greenery and water follow real city 
   assert.ok(garden.woods > 0.6, 'beijing garden ' + JSON.stringify(garden))
 })
 
-test('regions | height attenuates ground layers, day/night is equal power and hooves scale with speed', () => {
+test('regions | height attenuates prioritized layers, twilight selects one score and hooves scale with speed', () => {
   assert.equal(regions.groundAttenuation(0), 1)
   assert.ok(regions.groundAttenuation(2.5) > 0.94)
   assert.ok(regions.groundAttenuation(60) < 0.45)
@@ -416,7 +426,7 @@ test('regions | height attenuates ground layers, day/night is equal power and ho
   const low = regions.ambientTargets(raw, 2)
   const high = regions.ambientTargets(raw, 180)
   for (const key of ['market', 'street', 'woods', 'water', 'night']) {
-    assert.ok(low[key] > high[key] * 3, key + ' should fall with camera height')
+    if (low[key]) assert.ok(low[key] > high[key] * 3, key + ' should fall with camera height')
   }
 
   const day = regions.musicTargets(0)
@@ -424,8 +434,15 @@ test('regions | height attenuates ground layers, day/night is equal power and ho
   const night = regions.musicTargets(1)
   assert.ok(Math.abs(day.day - 1) < 1e-9 && day.night === 0)
   assert.ok(night.day === 0 && Math.abs(night.night - 1) < 1e-9)
-  assert.ok(Math.abs(dusk.day ** 2 + dusk.night ** 2 - 1) < 1e-9)
-  assert.ok(Math.abs(dusk.day - Math.SQRT1_2) < 1e-9)
+  assert.deepEqual(dusk, { day: 1, night: 0 })
+  assert.deepEqual(regions.musicTargets(0.59, 'day'), day)
+  assert.deepEqual(regions.musicTargets(0.61, 'day'), night)
+  assert.deepEqual(regions.musicTargets(0.41, 'night'), night)
+  assert.deepEqual(regions.musicTargets(0.39, 'night'), day)
+  for (let n = 0; n <= 1; n += 0.01) {
+    const score = regions.musicTargets(n)
+    assert.equal(score.day * score.night, 0, 'independent songs must never share a steady target')
+  }
 
   const nightRegion = regions.sampleRegions(new Ground(cityById('beijing')), 100, 50, 1)
   const dayRegion = regions.sampleRegions(new Ground(cityById('beijing')), 100, 50, 0)
@@ -470,7 +487,7 @@ test('engine | silent startup creates no context, media or fetches; unlock share
     true,
   )
   assert.ok(media.made.some((m) => m.src.endsWith('bgm-day.mp3')))
-  assert.ok(media.made.every((m) => m.loop === true && m.preload === 'none'))
+  assert.ok(media.made.every((m) => m.loop === !m.src.includes('bgm-') && m.preload === 'none'))
   const contextCount = ctx.nodes.length
   engine.setMaster(false)
   engine.setMaster(true)
@@ -587,7 +604,7 @@ test('engine | limiter sits before destination and bounds the master bus', async
   assert.ok(master.gain.events.some((event) => event.type === 'target' && event.value === 0))
 })
 
-test('engine | region media load lazily, crossfade slowly, pause when silent and reuse elements', async () => {
+test('engine | region media load lazily, fade sequentially, pause when silent and reuse elements', async () => {
   const { engine, ctx, media, fetchImpl } = makeEngine()
   const ground = new Ground(cityById('changan'))
   engine.setCity(cityById('changan'), ground)
@@ -610,14 +627,16 @@ test('engine | region media load lazily, crossfade slowly, pause when silent and
   assert.equal(layerGain.kind, 'gain')
   const enter = lastTarget(layerGain)
   assert.ok(enter.value > 0.5)
-  assert.ok(enter.constant >= 1.5, 'region enter uses a slow crossfade')
+  assert.equal(enter.type, 'linear')
+  assert.equal(enter.time, ctx.currentTime + 1.8, 'region enter has a finite gentle fade')
 
-  // Moving away fades the layer to zero, then pauses the element after a quiet hold.
+  // Moving away fades the layer to zero, then pauses before a new detail starts.
   engine.update(frame({ x: 500, z: 3000 }))
   await flush()
   const leave = lastTarget(layerGain)
   assert.ok(leave.value < 0.02)
-  assert.ok(leave.constant >= 1.5)
+  assert.equal(leave.type, 'linear')
+  assert.equal(leave.time, ctx.currentTime + 1.2)
   for (let i = 0; i < 10; i++) {
     ctx.currentTime += 0.5
     engine.update(frame({ x: 500, z: 3000 }))
@@ -634,7 +653,11 @@ test('engine | region media load lazily, crossfade slowly, pause when silent and
   // Water is only created close to water.
   assert.ok(!media.made.some((m) => m.src.endsWith('amb-water.mp3')))
   engine.update(frame({ x: 2115, z: -4654 }))
+  assert.ok(!media.made.some((m) => m.src.endsWith('amb-water.mp3')), 'outgoing market fades first')
+  ctx.currentTime += 1.2
+  engine.update(frame({ x: 2115, z: -4654 }))
   await flush()
+  assert.ok(market.paused)
   assert.ok(media.made.some((m) => m.src.endsWith('amb-water.mp3')))
 })
 
@@ -657,42 +680,444 @@ test('engine | camera height attenuates ambient layers while music stays level',
   assert.ok(Math.abs(highMusic - lowMusic) < 0.03, 'music does not lose level with altitude')
 })
 
-test('engine | day/night crossfades both BGM loops with slow equal-power automation', async () => {
+test('mix | single BGM fades out completely before the other starts, with twilight hysteresis', async () => {
   const { engine, ctx, media } = makeEngine()
-  engine.setCity(cityById('changan'), new Ground(cityById('changan')))
-  engine.update(frame({ x: 0, z: 2500, night: 0 }))
+  engine.update(frame())
   engine.setMaster(true)
   await flush()
-  assert.ok(media.made.some((m) => m.src.endsWith('bgm-day.mp3')))
-  assert.ok(!media.made.some((m) => m.src.endsWith('bgm-night.mp3')))
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
   const dayGain = pathFromMedia(ctx, 'bgm-day.mp3')[1]
-  assert.ok(lastTarget(dayGain).value > 0.95)
-
-  ctx.currentTime += 1
-  engine.update(frame({ x: 0, z: 2500, night: 0.5 }))
+  assert.deepEqual(dayGain.gain.events.at(-1), { type: 'linear', value: 1, time: 0.9 })
+  ctx.currentTime = 2
+  engine.update(frame({ night: 0.5 }))
+  assert.equal(media.made.filter((m) => m.src.includes('bgm-')).length, 1)
+  engine.update(frame({ night: 1 }))
+  assert.deepEqual(dayGain.gain.events.at(-1), { type: 'linear', value: 0, time: 2.65 })
+  ctx.currentTime = 2.64
+  engine.update(frame({ night: 1 }))
+  assert.ok(!day.paused)
+  assert.ok(!media.made.some((m) => m.src.endsWith('bgm-night.mp3')))
+  ctx.currentTime = 2.65
+  engine.update(frame({ night: 1 }))
   await flush()
-  assert.ok(media.made.some((m) => m.src.endsWith('bgm-night.mp3')))
+  assert.ok(day.paused)
+  const night = media.made.find((m) => m.src.endsWith('bgm-night.mp3'))
+  assert.ok(night && !night.paused)
   const nightGain = pathFromMedia(ctx, 'bgm-night.mp3')[1]
-  const dayMid = lastTarget(dayGain)
-  const nightMid = lastTarget(nightGain)
-  assert.ok(Math.abs(dayMid.value - Math.SQRT1_2) < 0.02)
-  assert.ok(Math.abs(nightMid.value - Math.SQRT1_2) < 0.02)
-  assert.ok(dayMid.constant >= 2 && nightMid.constant >= 2)
-  const nightMedia = media.made.find((m) => m.src.endsWith('bgm-night.mp3'))
-  const dayMedia = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
-  assert.ok(!dayMedia.paused && !nightMedia.paused)
-
-  ctx.currentTime += 1
-  engine.update(frame({ x: 0, z: 2500, night: 1 }))
-  await flush()
-  assert.ok(lastTarget(dayGain).value < 0.02)
-  assert.ok(lastTarget(nightGain).value > 0.95)
-  for (let i = 0; i < 10; i++) {
-    ctx.currentTime += 0.5
-    engine.update(frame({ x: 0, z: 2500, night: 1 }))
+  assert.deepEqual(nightGain.gain.events.at(-1), { type: 'linear', value: 1, time: 3.55 })
+  for (const n of [0.59, 0.5, 0.41, 0.55]) {
+    ctx.currentTime += 2
+    engine.update(frame({ night: n }))
+    assert.ok(day.paused && !night.paused, 'twilight retains the selected night song')
   }
+  assert.equal(media.made.filter((m) => m.src.includes('bgm-') && !m.paused).length, 1)
+})
+
+test('mix | fresh twilight startup has only one BGM and repeated switches reuse sources', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame({ night: 0.5 }))
+  engine.setMaster(true)
   await flush()
-  assert.ok(dayMedia.paused)
+  assert.equal(media.made.filter((m) => m.src.includes('bgm-')).length, 1)
+  for (let i = 0; i < 20; i++) {
+    ctx.currentTime += 0.2
+    engine.update(frame({ night: i % 2 }))
+    await flush()
+    assert.ok(media.made.filter((m) => m.src.includes('bgm-') && !m.paused).length <= 1)
+  }
+  ctx.currentTime += 2
+  engine.update(frame({ night: 1 }))
+  await flush()
+  assert.equal(media.made.length, new Set(media.made.map((m) => m.src)).size)
+  assert.equal(ctx.mediaSources.length, media.made.length)
+})
+
+test('mix | slow BGM loading starts its fade only after play resolves; stale plays cannot overlap on resume', async () => {
+  const factory = fakeMediaFactory()
+  let resolveDay
+  const { engine, ctx, errors } = makeEngine({
+    media: (src) => {
+      const el = factory(src)
+      if (src.endsWith('bgm-day.mp3'))
+        el.play = function () {
+          this.plays++
+          this.paused = false
+          return new Promise((resolve) => {
+            resolveDay = resolve
+          })
+        }
+      return el
+    },
+  })
+  engine.update(frame())
+  engine.setMaster(true)
+  ctx.currentTime = 8
+  engine.update(frame())
+  const dayGain = pathFromMedia(ctx, 'bgm-day.mp3')[1]
+  assert.equal(dayGain.gain.events.filter((e) => e.type === 'linear' && e.value > 0).length, 0)
+  resolveDay()
+  await flush()
+  assert.deepEqual(dayGain.gain.events.at(-1), { type: 'linear', value: 1, time: 8.9 })
+  ctx.currentTime = 8.2
+  engine.update(frame({ night: 1 }))
+  const held = dayGain.gain.events.filter((e) => e.type === 'set').at(-1)
+  assert.ok(
+    Math.abs(held.value - 2 / 9) < 1e-8,
+    'fade reversal holds interpolated gain, not its endpoint',
+  )
+  engine.setHidden(true)
+  engine.update(frame({ night: 1, hidden: true }))
+  engine.setHidden(false)
+  await flush()
+  assert.equal(factory.made.filter((m) => m.src.includes('bgm-') && !m.paused).length, 1)
+  assert.ok(factory.made.find((m) => m.src.endsWith('bgm-day.mp3')).paused)
+  assert.ok(!factory.made.find((m) => m.src.endsWith('bgm-night.mp3')).paused)
+  assert.deepEqual(errors, [])
+})
+
+test('mix | obsolete successful loads never fade in after replacement or same-source resume', async () => {
+  const factory = fakeMediaFactory()
+  const completions = []
+  const { engine, ctx } = makeEngine({
+    media: (src) => {
+      const el = factory(src)
+      if (src.includes('bgm-'))
+        el.play = function () {
+          this.plays++
+          this.paused = false
+          return new Promise((resolve) => {
+            completions.push({ src, resolve })
+          })
+        }
+      return el
+    },
+  })
+  engine.update(frame())
+  engine.setMaster(true)
+  ctx.currentTime = 1
+  engine.update(frame({ night: 1 }))
+  ctx.currentTime = 1.65
+  engine.update(frame({ night: 1 }))
+  assert.equal(completions.length, 2)
+  completions[0].resolve()
+  await flush()
+  assert.equal(engine.diagnostics().score.dayTarget, 0)
+  assert.equal(engine.diagnostics().score.nightTarget, 0, 'new loading source remains silent')
+  completions[1].resolve()
+  await flush()
+  assert.equal(engine.diagnostics().score.nightTarget, 1)
+  engine.voiceHost.speaking(true)
+  engine.setHidden(true)
+  engine.update(frame({ night: 0.5, hidden: true }))
+  engine.setHidden(false)
+  assert.equal(completions.length, 3, 'twilight resume retains night')
+  engine.setMaster(false)
+  engine.setMaster(true)
+  assert.equal(completions.length, 4)
+  completions[2].resolve()
+  await flush()
+  assert.equal(
+    engine.diagnostics().score.nightTarget,
+    0,
+    'stale same-source play cannot skip the new fade',
+  )
+  completions[3].resolve()
+  await flush()
+  const diag = engine.diagnostics()
+  assert.equal(diag.score.dayTarget, 0)
+  assert.equal(diag.score.nightTarget, 1)
+  assert.equal(diag.score.duckTarget, regions.DUCK_LEVEL, 'switching does not reset speech ducking')
+  assert.equal(factory.made.filter((m) => m.src.includes('bgm-') && !m.paused).length, 1)
+  assert.equal(factory.made.filter((m) => m.src.includes('bgm-')).length, 2)
+  await engine.dispose()
+})
+
+test('mix | explicitly disabled music stays unloaded when master is enabled', async () => {
+  const storage = fakeStorage({
+    [prefsModule.STORAGE_KEY]: JSON.stringify({ music: false, musicVolume: 0.55 }),
+  })
+  const { engine, media } = makeEngine({ storage })
+  engine.update(frame({ night: 0.5 }))
+  engine.setMaster(true)
+  await flush()
+  assert.ok(!media.made.some((m) => m.src.includes('bgm-')))
+  assert.equal(engine.preferences.musicVolume, 0.55)
+  assert.ok(media.made.some((m) => m.src.endsWith('amb-street.mp3')))
+})
+
+test('replay | finite music ends naturally and repeats only after a six-second gap', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame())
+  engine.setMaster(true)
+  await flush()
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  const wind = media.made.find((m) => m.src.endsWith('amb-street.mp3'))
+  assert.equal(day.loop, false)
+  assert.equal(wind.loop, true)
+  ctx.currentTime = 17
+  day.currentTime = 123.456 // arbitrary EOF; the engine must not know asset duration
+  day.finish()
+  assert.equal(engine.diagnostics().score.dayTarget, 0)
+  assert.equal(engine.diagnostics().media.find((m) => m.id === 'music-day').playing, false)
+  assert.ok(!wind.paused, 'wind continues through the music-silent gap')
+  const sourceCount = ctx.mediaSources.length
+  ctx.currentTime = 22.999
+  engine.update(frame())
+  assert.equal(day.plays, 1)
+  ctx.currentTime = 23
+  engine.update(frame())
+  await flush()
+  assert.equal(day.plays, 2)
+  assert.equal(day.currentTime, 0, 'only a naturally completed composition rewinds')
+  assert.deepEqual(pathFromMedia(ctx, 'bgm-day.mp3')[1].gain.events.at(-1), {
+    type: 'linear',
+    value: 1,
+    time: 23.9,
+  })
+  assert.equal(ctx.mediaSources.length, sourceCount)
+  assert.equal(media.made.filter((m) => m.src.includes('bgm-')).length, 1)
+})
+
+test('replay | duplicate and obsolete ended callbacks cannot extend the gap or stop a replay', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame())
+  engine.setMaster(true)
+  await flush()
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  const oldEnded = [...(day.listeners.get('ended') || [])][0]
+  assert.equal(typeof oldEnded, 'function')
+  ctx.currentTime = 10
+  day.finish()
+  ctx.currentTime = 14
+  day.dispatch('ended')
+  oldEnded()
+  ctx.currentTime = 16
+  engine.update(frame())
+  await flush()
+  assert.equal(day.plays, 2, 'duplicates must not move the original six-second deadline')
+  oldEnded()
+  day.dispatch('ended') // a queued obsolete event while the new media is not at EOF
+  assert.equal(engine.diagnostics().score.dayTarget, 1)
+  assert.equal(engine.diagnostics().media.find((m) => m.id === 'music-day').playing, true)
+  ctx.currentTime = 30
+  day.finish()
+  ctx.currentTime = 35.99
+  engine.update(frame())
+  assert.equal(day.plays, 2)
+  ctx.currentTime = 36
+  engine.update(frame())
+  await flush()
+  assert.equal(day.plays, 3, 'every natural completion gets a new gap')
+})
+
+test('replay | pause, hidden, blur and master off retain a pending gap without starting media', async () => {
+  for (const action of ['paused', 'hidden', 'focused', 'master']) {
+    const { engine, ctx, media } = makeEngine()
+    engine.update(frame())
+    engine.setMaster(true)
+    await flush()
+    const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+    ctx.currentTime = 10
+    day.finish()
+    ctx.currentTime = 12
+    const toggle = (active) => {
+      if (action === 'paused') engine.setPaused(!active)
+      if (action === 'hidden') engine.setHidden(!active)
+      if (action === 'focused') engine.setFocused(active)
+      if (action === 'master') engine.setMaster(active)
+    }
+    toggle(false)
+    // AudioContext.currentTime does not advance while suspended.
+    engine.update(frame({ paused: action === 'paused', hidden: action === 'hidden' }))
+    await flush()
+    assert.equal(day.plays, 1, action)
+    toggle(true)
+    await flush()
+    assert.equal(day.plays, 1, action + ' must not bypass the remaining gap on resume')
+    ctx.currentTime = 15.99
+    engine.update(frame())
+    assert.equal(day.plays, 1, action)
+    ctx.currentTime = 16
+    engine.update(frame())
+    await flush()
+    assert.equal(day.plays, 2, action)
+    await engine.dispose()
+  }
+})
+
+test('replay | EOF racing with suspension still preserves a gap and ignores the queued end event', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame())
+  engine.setMaster(true)
+  await flush()
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  const queuedEnded = [...day.listeners.get('ended')][0]
+  ctx.currentTime = 10
+  // The native media reached EOF, but its queued ended event has not run yet.
+  day.ended = true
+  day.paused = true
+  engine.setHidden(true)
+  queuedEnded()
+  engine.setHidden(false)
+  await flush()
+  assert.equal(
+    day.plays,
+    1,
+    'resume must not bypass the EOF pause just because its event was delayed',
+  )
+  ctx.currentTime = 16
+  engine.update(frame())
+  await flush()
+  assert.equal(day.plays, 2)
+})
+
+test('replay | completion invalidates an unresolved play so a late fulfillment cannot skip the gap', async () => {
+  const factory = fakeMediaFactory()
+  const completions = []
+  const { engine, ctx } = makeEngine({
+    media: (src) => {
+      const el = factory(src)
+      if (src.endsWith('bgm-day.mp3'))
+        el.play = function () {
+          this.plays++
+          this.ended = false
+          this.paused = false
+          return new Promise((resolve) => completions.push(resolve))
+        }
+      return el
+    },
+  })
+  engine.update(frame())
+  engine.setMaster(true)
+  const day = factory.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  ctx.currentTime = 10
+  day.finish()
+  completions[0]()
+  await flush()
+  assert.equal(engine.diagnostics().score.dayTarget, 0)
+  ctx.currentTime = 15.99
+  engine.update(frame())
+  assert.equal(day.plays, 1)
+  ctx.currentTime = 16
+  engine.update(frame())
+  assert.equal(day.plays, 2)
+  assert.equal(engine.diagnostics().score.dayTarget, 0, 'new play must resolve before fading in')
+  ctx.currentTime = 18
+  completions[1]()
+  await flush()
+  assert.deepEqual(pathFromMedia(ctx, 'bgm-day.mp3')[1].gain.events.at(-1), {
+    type: 'linear',
+    value: 1,
+    time: 18.9,
+  })
+})
+
+test('replay | disabling music prevents repeats even if its deadline passes', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame())
+  engine.setMaster(true)
+  await flush()
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  ctx.currentTime = 10
+  day.finish()
+  engine.setLayer('music', false)
+  ctx.currentTime = 20
+  engine.update(frame())
+  await flush()
+  assert.equal(day.plays, 1)
+  engine.setLayer('music', true)
+  await flush()
+  assert.equal(day.plays, 2, 'elapsed gap may replay only once music is explicitly reenabled')
+})
+
+test('replay | changing score during a gap cancels the old repeat and disposal removes ended listeners', async () => {
+  const { engine, ctx, media } = makeEngine()
+  engine.update(frame())
+  engine.setMaster(true)
+  await flush()
+  const day = media.made.find((m) => m.src.endsWith('bgm-day.mp3'))
+  const oldEnded = [...(day.listeners.get('ended') || [])][0]
+  ctx.currentTime = 10
+  day.finish()
+  ctx.currentTime = 11
+  engine.update(frame({ night: 1 }))
+  await flush()
+  const night = media.made.find((m) => m.src.endsWith('bgm-night.mp3'))
+  assert.ok(night && !night.paused, 'an already-ended song needs no extra handoff fade')
+  ctx.currentTime = 17
+  engine.update(frame({ night: 1 }))
+  oldEnded()
+  await flush()
+  assert.equal(day.plays, 1)
+  assert.equal(night.plays, 1)
+  assert.equal(media.made.filter((m) => m.src.includes('bgm-') && !m.paused).length, 1)
+  const nightEnded = [...night.listeners.get('ended')][0]
+  await engine.dispose()
+  assert.equal(day.listeners.get('ended')?.size ?? 0, 0)
+  assert.equal(night.listeners.get('ended')?.size ?? 0, 0)
+  nightEnded()
+  day.finish()
+  ctx.currentTime = 30
+  engine.update(frame({ night: 1 }))
+  assert.equal(day.plays, 1)
+  assert.equal(night.plays, 1)
+})
+
+test('mix | localized ambience keeps faint wind plus one detail, with stable priority', async () => {
+  const all = { market: 0.9, street: 1, woods: 0.8, water: 1, night: 0.7 }
+  const targets = regions.ambientTargets(all, 0)
+  assert.ok(targets.street > 0 && targets.street <= 0.1)
+  assert.equal(Object.entries(targets).filter(([k, v]) => k !== 'street' && v > 0).length, 1)
+  assert.equal(targets.water, 1)
+  assert.equal(
+    regions.ambientTargets(all, 0, 'market').market,
+    0.9,
+    'small challenger does not churn',
+  )
+  const avenue = regions.ambientTargets(
+    { market: 0, street: 1, woods: 0.18, water: 0, night: 0 },
+    0,
+  )
+  assert.equal(avenue.woods, 0, 'incidental avenue bird weight is not another continuous bed')
+  const { engine, ctx, media } = makeEngine()
+  engine.setCity('test', {
+    segments: [],
+    streams: [],
+    plan: {
+      zones: [
+        { kind: 'bazaar', rect: [-100, -100, 200, 200] },
+        { kind: 'forest', rect: [900, -100, 200, 200] },
+      ],
+    },
+  })
+  engine.update(frame({ x: 0, z: 0 }))
+  engine.setMaster(true)
+  await flush()
+  ctx.currentTime = 3
+  engine.update(frame({ x: 1000, z: 0 }))
+  const marketGain = pathFromMedia(ctx, 'amb-market.mp3')[1]
+  assert.deepEqual(marketGain.gain.events.at(-1), { type: 'linear', value: 0, time: 4.2 })
+  for (let i = 0; i < 30; i++) {
+    ctx.currentTime += 0.1
+    engine.update(frame({ x: i % 2 ? 0 : 1000, z: 0 }))
+    await flush()
+    const active = media.made.filter((m) => m.src.includes('amb-') && !m.paused)
+    assert.ok(active.length <= 2, 'wind plus at most one local bed, even while rapidly moving')
+  }
+})
+
+test('mix | quieter defaults preserve explicitly saved music and volume choices', () => {
+  assert.ok(prefsModule.DEFAULT_PREFERENCES.musicVolume <= 0.25)
+  assert.ok(prefsModule.DEFAULT_PREFERENCES.ambientVolume <= 0.5)
+  for (const music of [true, false]) {
+    const storage = fakeStorage({
+      [prefsModule.STORAGE_KEY]: JSON.stringify({ music, musicVolume: 0.55 }),
+    })
+    const { engine } = makeEngine({ storage })
+    assert.equal(engine.preferences.music, music)
+    assert.equal(engine.preferences.musicVolume, 0.55)
+    assert.equal(engine.preferences.master, false)
+  }
 })
 
 test('engine | voice speech ducks music and releases, ambient is left alone', async () => {
@@ -947,7 +1372,9 @@ test('engine | pausing a pending media play does not permanently fail the layer'
             this.plays++
             this.paused = false
             if (this.plays > 1) return Promise.resolve()
-            return new Promise((_, reject) => { rejectPlay = reject })
+            return new Promise((_, reject) => {
+              rejectPlay = reject
+            })
           }
         }
         return element
@@ -1008,8 +1435,8 @@ test('engine | diagnostics exposes read-only state for DEV verification', async 
   assert.ok(after.sources.media >= 3)
   assert.ok(after.media.some((m) => m.id === 'amb-market' && m.playing))
   assert.ok(after.region.ambient.market > 0.5)
-  assert.ok(Math.abs(after.score.dayTarget - Math.SQRT1_2) < 0.02)
-  assert.ok(Math.abs(after.score.nightTarget - Math.SQRT1_2) < 0.02)
+  assert.equal(after.score.dayTarget, 1)
+  assert.equal(after.score.nightTarget, 0)
   assert.equal(after.score.speaking, false)
   assert.equal(after.score.duckTarget, 1)
   assert.ok(after.score.dayGain >= 0 && after.score.dayGain <= 1)
@@ -1271,7 +1698,11 @@ test('voices | an unavailable shared host never creates an unmanaged context or 
   }
   const unavailable = []
   const subtitles = new FakeSubtitles()
-  const voices = new Voices(subtitles, () => unavailable.push('failed'), () => undefined)
+  const voices = new Voices(
+    subtitles,
+    () => unavailable.push('failed'),
+    () => undefined,
+  )
   voices.update(sampleLine(), false)
   voices.toggle()
   assert.equal(contexts, 0, 'shared-host failure must not bypass the mixer')
@@ -1391,7 +1822,7 @@ function mp3Duration(path) {
   return seconds
 }
 
-test('assets | original audio files exist, total size stays under 6 MiB and loops have useful length', () => {
+test('assets | licensed music and original ambience exist within 8 MiB with useful lengths', () => {
   const dir = 'public/audio'
   assert.ok(existsSync(dir), 'public/audio exists')
   const expected = [
@@ -1415,11 +1846,12 @@ test('assets | original audio files exist, total size stays under 6 MiB and loop
   for (const file of all) {
     if (/\.(mp3|wav|ogg|m4a|flac)$/i.test(file)) total += statSync(dir + '/' + file).size
   }
-  assert.ok(total < 6 * 1024 * 1024, 'audio total bytes ' + total)
+  assert.ok(total < 8 * 1024 * 1024, 'audio total bytes ' + total)
   const day = mp3Duration(dir + '/bgm-day.mp3')
   const night = mp3Duration(dir + '/bgm-night.mp3')
-  assert.ok(day >= 80 && day <= 120, 'day BGM seconds ' + day)
-  assert.ok(night >= 80 && night <= 120, 'night BGM seconds ' + night)
+  // Arrangement length may change with new music; do not lock the old 72/66 BPM renders.
+  assert.ok(day >= 30, 'day BGM needs a complete composition, seconds ' + day)
+  assert.ok(night >= 30, 'night BGM needs a complete composition, seconds ' + night)
   for (const file of expected.filter((f) => f.startsWith('amb-'))) {
     const seconds = mp3Duration(dir + '/' + file)
     assert.ok(seconds >= 15 && seconds <= 45, file + ' seconds ' + seconds)
@@ -1431,7 +1863,7 @@ test('assets | original audio files exist, total size stays under 6 MiB and loop
   assert.ok(existsSync('scripts/audio-synth.mjs'))
 })
 
-test('assets | synthesis is deterministic, non-mechanical and docs state licence and modern-score limits', async () => {
+test('assets | legacy synthesis helpers are deterministic; docs distinguish licensed BGM from original ambience', async () => {
   const synth = await import('../scripts/audio-synth.mjs')
   assert.equal(typeof synth.mulberry32, 'function')
   assert.equal(typeof synth.pluck, 'function')
@@ -1452,15 +1884,20 @@ test('assets | synthesis is deterministic, non-mechanical and docs state licence
 
   const sources = readFileSync('public/audio/SOURCES.md', 'utf8')
   const docs = readFileSync('docs/soundscape.md', 'utf8')
+  // Signal checks above are not an audition or evidence of pleasant/non-mechanical music.
   for (const text of [sources, docs]) {
-    assert.match(text, /CC0|MIT|CC BY/)
-    assert.match(text, /现代原创/)
-    assert.match(text, /历史氛围演绎/)
-    assert.match(text, /非唐代|不是唐代|不称.*唐代|非真实唐/)
+    assert.match(text, /Kevin MacLeod/)
+    assert.match(text, /CC BY 4\.0/)
+    assert.match(text, /Guzheng City/)
+    assert.match(text, /Ripples/)
+    assert.match(text, /CC0/)
+    assert.match(text, /历史氛围演绎|historical/i)
+    assert.match(text, /非唐代|不是唐代|不称.*唐代|非真实唐|not Tang/i)
   }
   for (const file of ['bgm-day.mp3', 'bgm-night.mp3', 'amb-market.mp3', 'hoof.mp3'])
     assert.ok(sources.includes(file), 'SOURCES.md lists ' + file)
-  assert.match(sources, /无外部|未使用外部|没有使用外部|原创合成/)
+  assert.match(sources, /six files|六个文件/)
+  assert.match(sources, /原创合成/)
   assert.match(docs, /localStorage|偏好/)
   assert.match(docs, /AudioContext/)
   assert.match(docs, /duck|让出|压低/)

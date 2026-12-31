@@ -1,4 +1,5 @@
 import type { City, Proposal } from '../types'
+import { DEFAULT_PREFERENCES } from '../scene/audio/preferences'
 import { $, esc, icon } from './base'
 
 export type SoundView = {
@@ -15,8 +16,8 @@ export type SoundView = {
 const soundIcon = `<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M4 7h10M18 7h2M4 12h4M12 12h8M4 17h12M20 17h0"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="12" r="2"/><circle cx="18" cy="17" r="2"/></svg>`
 
 const layerCopy = {
-  music: ['音乐', '原创配乐'],
-  ambient: ['环境', '风、市集、水、鸟'],
+  music: ['音乐', '昼夜交替，先淡出再淡入'],
+  ambient: ['环境', '微风打底，附近环境声为主'],
   voice: ['人声', '街巷对白'],
 } as const
 
@@ -38,7 +39,7 @@ function soundRows() {
       <output data-sound-value="${layer}">${value}%</output>
     </div>`
   }
-  return `<div class="sound-head"><strong>声音</strong><span>现代原创配乐 · 历史氛围演绎</span></div>
+  return `<div class="sound-head"><strong>声音</strong><span>器乐配乐 · 历史氛围演绎</span></div>
     <div class="sound-rows">
       <div class="sound-row master" data-sound-row="master">
         <button type="button" class="sound-toggle" data-sound="master" aria-pressed="false" title="声音总开关 (B)"><i></i><span>总开关</span></button>
@@ -48,18 +49,10 @@ function soundRows() {
       ${row('ambient')}
       ${row('voice')}
     </div>
-    <p class="sound-fine">配乐为现代原创，历史氛围演绎，非唐代音乐实录。静音启动不下载音频。</p>`
+    <p class="sound-fine">配乐：<a href="${import.meta.env.BASE_URL}audio/SOURCES.md" target="_blank" rel="noopener">Kevin MacLeod · CC BY 4.0 · 曲目与许可</a>。音量经过调整；历史氛围演绎，非唐代音乐实录。</p>`
 }
 
-const defaultView: SoundView = {
-  master: false,
-  music: true,
-  ambient: true,
-  voice: true,
-  musicVolume: 0.55,
-  ambientVolume: 0.65,
-  voiceVolume: 1,
-}
+const defaultView: SoundView = { ...DEFAULT_PREFERENCES }
 
 export function mountSoundControls() {
   const quick = $('#quick')

@@ -6,13 +6,14 @@ import { randomSource } from '../geometry'
 import { revision } from '../../validate.mjs'
 import { portalSize } from './gates'
 import { surfaceAtlas, layEarth } from './terrain'
-import { avenueside, verges } from './gutters'
+import { avenueside, verges, streetEdges } from './gutters'
 import { vigil } from './festival'
 import { shoreGallery, pondPlants } from './shore'
 import { air } from './air'
 import { Districts } from './districts'
 import { monastery, palacePrecinct, upperCourt, taijiCourt } from './courts'
 import { bazaar, type Shop } from './bazaar'
+import { stations } from './streetlife'
 
 const half = Math.PI * 0.5
 type Gap = [number, number, boolean?]
@@ -167,14 +168,14 @@ function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
       main = form === 'double' ? 'residence' : form === 'compact' ? 'cottage' : 'home',
       gateX =
         x + (form === 'double' ? -0.27 : form === 'work' ? -0.18 : form === 'side' ? 0.2 : 0) * w
-    const W = w * (form === 'double' ? 0.6 : form === 'compact' ? 0.46 : 0.54)
+    const W = w * (form === 'double' ? 0.84 : form === 'compact' ? 0.74 : 0.8)
     city.place(
       main,
       x,
-      z - d * 0.249,
+      z - d * 0.32,
       W,
       p.rand(0.93, 1.06) * (form === 'double' ? 5.3 : form === 'compact' ? 3.45 : 4),
-      Math.min(10.2, d * 0.18),
+      d * 0.255,
       0,
       shade,
     )
@@ -185,11 +186,11 @@ function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
         short = form === 'side' && side === 1
       city.place(
         service ? 'workshop' : 'cottage',
-        x + side * w * 0.315,
-        z + (short ? -0.062 : 0.015) * d,
-        d * (service ? 0.37 : short ? 0.205 : 0.285),
+        x + side * w * 0.37,
+        z + (short ? -0.005 : 0.025) * d,
+        d * (service ? 0.45 : short ? 0.32 : 0.41),
         p.rand(3.15, service ? 3.95 : 3.64),
-        Math.min(7.4, w * 0.137),
+        w * 0.215,
         -side * half,
         shade - (side < 0 ? 0.08 : 0.02),
       )
@@ -199,24 +200,23 @@ function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
       // lots have an off-axis service room and a visibly open entrance yard.
       city.place(
         form === 'double' ? 'home' : form === 'work' ? 'workshop' : 'cottage',
-        x + (form === 'double' ? 0.08 : form === 'work' ? 0.19 : -0.16) * w,
-        z + d * (form === 'double' ? 0.185 : 0.267),
-        w * (form === 'double' ? 0.43 : 0.31),
+        x + (form === 'double' ? 0.18 : form === 'work' ? 0.24 : -0.22) * w,
+        z + d * 0.365,
+        w * (form === 'double' ? 0.39 : 0.35),
         form === 'double' ? 3.88 : 3.27,
-        Math.min(7.6, d * 0.125),
+        d * 0.19,
         Math.PI,
         shade - 0.09,
       )
     }
     // Three short enclosing walls and a real, unobstructed gate rather than
     // filling the south edge with another identical, full-width house.
-    city.place('garden', x, z - d * 0.414, w * 0.872, 1.96, 0.63)
-    for (const side of [-1, 1])
-      city.place('garden', x + side * w * 0.436, z - d * 0.006, d * 0.815, 1.98, 0.59, half)
-    const gateWidth = Math.min(6.2, w * 0.15),
-      frontZ = z + d * 0.402,
-      left = x - w * 0.436,
-      right = x + w * 0.436
+    city.place('garden', x, z - d * 0.5, w, 1.96, 0.63)
+    for (const side of [-1, 1]) city.place('garden', x + side * w * 0.5, z, d, 1.98, 0.59, half)
+    const gateWidth = Math.min(6.2, w * 0.18),
+      frontZ = z + d * 0.5,
+      left = x - w * 0.5,
+      right = x + w * 0.5
     for (const [a, b] of [
       [left, gateX - gateWidth / 2],
       [gateX + gateWidth / 2, right],
@@ -226,8 +226,8 @@ function dwelling(city: Districts, x: number, z: number, w: number, d: number) {
     // clears 3.25 m, leaving room above a mounted rider rather than just a camera.
     city.place('portal', gateX, frontZ, gateWidth, 4.24, 2.34, 0, shade)
     // Plant the open corner rather than a wing or the entrance's riding line.
-    if (form !== 'double' && p.rand() < 0.71)
-      grove(city, x + (form === 'side' ? 0.12 : -0.12) * w, z + d * 0.015, p.rand(5.7, 9.8))
+    if (form !== 'double' && p.rand() < 0.46)
+      grove(city, x + (form === 'side' ? 0.08 : -0.08) * w, z - d * 0.01, p.rand(4.2, 6.2))
   })
 }
 
@@ -382,6 +382,73 @@ function mixedPrecinct(city: Districts, zone: Zone, templeWest: number) {
     }
 }
 
+// Joined domestic parcels, not isolated villas. Four quarter bands keep the
+// interpretive service lanes distinct from the documented central ward street.
+// Layout RNG is local: details/trees cannot reshuffle adjacent parcels.
+function wardFabric(city: Districts, zone: Zone) {
+  const [x, z, w, d] = zone.rect,
+    p = city.p,
+    large = w > 800,
+    rng = randomSource(parseInt(revision([p.city.seed, 'ward-fabric', x, z]), 36)),
+    mainEW = large ? 15 : 11,
+    mainNS = large ? 15 : 5.3,
+    service = 4.6
+  const bands = (origin: number, size: number, middle: number) => {
+    const cuts = [
+      origin + 6,
+      origin + size * 0.25,
+      origin + size * 0.5,
+      origin + size * 0.75,
+      origin + size - 6,
+    ]
+    return cuts
+      .slice(0, -1)
+      .map((a, i) => [
+        a + (i ? (i === 2 ? middle : 5.3) / 2 : 0),
+        cuts[i + 1] - (i < 3 ? (i === 1 ? middle : 5.3) / 2 : 0),
+      ])
+  }
+  const xs = bands(x, w, mainNS),
+    zs = bands(z, d, mainEW)
+  city.lane(x, z + d / 2 - mainEW / 2, w, mainEW)
+  city.lane(x + w / 2 - mainNS / 2, z + 3, mainNS, d - 6)
+  for (const t of [0.25, 0.75]) {
+    city.lane(x + 4, z + d * t - 2.65, w - 8, 5.3)
+    city.lane(x + w * t - 2.65, z + 4, 5.3, d - 8)
+  }
+  for (const [left, right] of xs)
+    for (const [back, front] of zs) {
+      const rows = Math.max(1, Math.round((front - back) / 35)),
+        depth = (front - back - service * (rows - 1)) / rows,
+        cols = Math.max(1, Math.round((right - left) / (29 + rng() * 5))),
+        weights = Array.from({ length: cols }, () => 0.84 + rng() * 0.32),
+        total = weights.reduce((a, b) => a + b, 0)
+      let edge = left
+      for (const weight of weights) {
+        const width = ((right - left) * weight) / total,
+          X = edge + width / 2
+        for (let j = 0; j < rows; j++) {
+          const Z = back + depth / 2 + j * (depth + service)
+          if (p.city.sites.some((f) => insideLot(f, X, Z, Math.max(width, depth) * 0.55))) continue
+          // Existing waiting corners are shared public space, not private lots.
+          if (
+            stations.some(
+              (s) => Math.abs(s.x - X) < width / 2 + 1.6 && Math.abs(s.z - Z) < depth / 2 + 1.6,
+            )
+          )
+            continue
+          // Southern edge wards stay quieter; their unbuilt plots are enclosed
+          // gardens rather than unbounded bare gaps. This is not a parcel survey.
+          if (rng() < (z > 3680 ? 0.21 : 0.035)) gardenPlot(city, X, Z, width, depth, false)
+          else dwelling(city, X, Z, width, depth)
+        }
+        edge += width
+      }
+      for (let j = 1; j < rows; j++)
+        city.lane(left, back + j * depth + (j - 1) * service, right - left, service)
+    }
+}
+
 // Separate four open cross-streets and narrow lanes from private courtyards.
 // 16 subdivisions are a planning pattern, not an inventory of excavated homes.
 export function residential(city: Districts, zone: Zone) {
@@ -408,6 +475,10 @@ export function residential(city: Districts, zone: Zone) {
     p.city.sites.some(
       (f) => f.id === 'dayan' && f.at[0] > x && f.at[0] < x + w && f.at[1] > z && f.at[1] < z + d,
     )
+  if (!court && !precinct) {
+    wardFabric(city, zone)
+    return
+  }
   const lotWidth = p.rand(41.5, 53),
     lotDepth = p.rand(39, 57)
   const nx = court
@@ -715,6 +786,7 @@ export function buildCapital(p: Pen) {
   }
   vigil(p)
   avenues(city)
+  streetEdges(city)
   avenueside(p)
   verges(p)
   pondPlants(p)

@@ -47,7 +47,7 @@ test('最终道路覆盖恢复门洞路心，并保留投影G通道', () => {
   assert.ok(marks.every((m) => m.operation === 'lighten'))
   assert.deepEqual(
     marks.map((m) => m.width),
-    [94, 90, 86],
+    [94, 90, 72],
   )
   assert.equal(marks.at(-1).style, 'rgb(254,0,125)')
   assert.equal(g.globalCompositeOperation, 'source-over')
@@ -92,6 +92,51 @@ test('宅院地面以使用过的土为主，园地保持植被覆盖', () => {
   assert.ok(terrain.zoneSoil('forest') < 0.2)
   assert.ok(terrain.zoneSoil('garden') < terrain.zoneSoil('ward'))
   assert.ok(terrain.zoneSoil('plaza') > terrain.zoneSoil('court'))
+})
+
+test('packed road keeps readable loose shoulders without widening the recorded road', () => {
+  for (const w of [8, 24, 90, 150]) {
+    const bands = terrain.roadBands({ a: [0, 0], b: [0, 500], w, kind: 'road' })
+    assert.equal(bands[1].width, w)
+    assert.equal(bands[2].width, w - Math.min(18, w * 0.24))
+    assert.deepEqual(
+      bands.map((b) => b.packed),
+      [156, 217, 254],
+    )
+    assert.ok(bands.every((b) => b.direction === 125))
+  }
+})
+
+test('terrain shader distinguishes compacted bed and uses nonperiodic, distance-readable wear', () => {
+  assert.equal(typeof terrain.terrainMaterial, 'function')
+  const p = {
+    textures: { get: () => new T.Texture() },
+    city: { id: 'changan' },
+    ground: { segments: [] },
+    uniforms: { night: { value: 0 }, mist: { value: new T.Color() } },
+  }
+  const mask = new T.Texture()
+  const mat = terrain.terrainMaterial(p, mask, new T.Vector3(0, 0, -1))
+  const shader = {
+    uniforms: {},
+    vertexShader: T.ShaderLib.standard.vertexShader,
+    fragmentShader: T.ShaderLib.standard.fragmentShader,
+  }
+  mat.onBeforeCompile(shader)
+  assert.equal(shader.uniforms.maskField.value, mask)
+  assert.match(shader.fragmentShader, /float compaction=/)
+  assert.match(shader.fragmentShader, /mix\(looseSoil,packedSoil,compaction\)/)
+  assert.match(shader.fragmentShader, /roughnessFactor=mix\(/)
+  assert.match(shader.fragmentShader, /float wheelWear\(/)
+  assert.doesNotMatch(shader.fragmentShader, /mod\(p\.x\+6\.85,13\.7\)/)
+  assert.match(shader.fragmentShader, /fwidth\(p\.x\)/)
+  assert.match(shader.fragmentShader, /groundCoverSoil\(xy,m\.r\)/)
+  assert.equal(
+    Object.keys(shader.uniforms).filter((k) => shader.uniforms[k].value?.isTexture).length,
+    9,
+  )
+  assert.equal(mat.transparent, false)
+  mat.dispose()
 })
 
 test('厘米级地表起伏连续稳定，不把裸土变成波浪或抬到脚底以上', () => {

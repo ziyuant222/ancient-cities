@@ -17,8 +17,9 @@ export const DEFAULT_PREFERENCES: Readonly<SoundPreferences> = Object.freeze({
   music: true,
   ambient: true,
   voice: true,
-  musicVolume: 0.55,
-  ambientVolume: 0.65,
+  // Defaults only: the v1 loader retains every explicitly saved layer/volume.
+  musicVolume: 0.22,
+  ambientVolume: 0.45,
   voiceVolume: 1,
 })
 

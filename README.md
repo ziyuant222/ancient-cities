@@ -14,7 +14,7 @@
 
 **街巷人物**　[到瓷摊听一问一答](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) · [看驼队过街](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) · [人物系统、实机对照与贡献指南](docs/people.md) · [用 Qwen3-TTS 给人物配音](docs/qwen3-tts.md)
 
-**城中声音**　按 **B** 开启声音，在「声音设置」中分别控制音乐、环境和人声。配乐随昼夜转换，市集、林荫和水边有不同的声音层，起飞后地面声渐弱。[试听日间配乐](https://ziyuant222.github.io/ancient-cities/audio/bgm-day.mp3) · [试听夜间配乐](https://ziyuant222.github.io/ancient-cities/audio/bgm-night.mp3) · [声音实现与许可](docs/soundscape.md)。新增配乐和环境音为现代原创合成，不是唐代音乐或历史录音的复原。
+**城中声音**　按 **B** 开启声音，在「声音设置」中分别控制音乐、环境和人声。日夜配乐先淡出再换曲，微风之外只保留一种附近的主要环境声，起飞后地面声渐弱。[试听日间《Guzheng City》](https://ziyuant222.github.io/ancient-cities/audio/bgm-day.mp3) · [试听夜间《Ripples》](https://ziyuant222.github.io/ancient-cities/audio/bgm-night.mp3) · [声音实现与许可](docs/soundscape.md)。两首完整作品均由 Kevin MacLeod 创作，按 CC BY 4.0 使用；环境音仍为项目合成。这些是现代氛围演绎，不是唐代音乐或历史录音的复原。
 
 | 客人双手托盏                                                                                                               | 老者回话                                                                                        |
 | -------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
@@ -111,4 +111,4 @@ TypeScript 与 Three.js 将[城市记录](cities)变成可浏览的场景。[建
 
 ## 许可
 
-软件采用 [MIT](LICENSE)。自建城市数据采用 [CC BY 4.0](cities/README.md)，请保留署名与许可并标明修改。新增的 8 个原创合成音频采用 [CC0 1.0](public/audio/SOURCES.md)，不含外部采样。外部资料和第三方组件保留原有权利，详见[鸣谢与许可](NOTICE.md)。
+软件采用 [MIT](LICENSE)。自建城市数据采用 [CC BY 4.0](cities/README.md)，请保留署名与许可并标明修改。两首配乐由 Kevin MacLeod 创作，采用 CC BY 4.0；六个原创合成环境音和蹄声采用 CC0 1.0。再分发时请保留[逐文件署名与许可](public/audio/SOURCES.md)。外部资料和第三方组件保留原有权利，详见[鸣谢与许可](NOTICE.md)。

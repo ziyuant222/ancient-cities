@@ -16,7 +16,7 @@ export function roadBands(e: Pick<Ground['segments'][number], 'a' | 'b' | 'w' | 
   return [
     { width: e.w + 4, packed: 156 },
     { width: e.w, packed: 217 },
-    { width: e.w - Math.min(4, e.w * 0.22), packed: 254 },
+    { width: e.w - Math.min(18, e.w * 0.24), packed: 254 },
   ].map((band) => ({ ...band, direction, a: e.a, b: e.b }))
 }
 
@@ -116,25 +116,24 @@ const code = `
   vec2 i=floor(p),f=fract(p);f*=f*(3.-2.*f);
   return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+1.),f.x),f.y);
  }
- float tracks(vec2 p,float sweep,float phase){
-    float meander=.23*sin(p.y*.073+phase)+.053*sin(.203*p.y+sweep);
-    float wheel=abs(abs(p.x+sweep+meander)-.65);
-    float band=1.-smoothstep(.019,.083,wheel);
-    float rim=1.-smoothstep(.056,.145,wheel);
-    float alpha=1.-smoothstep(.019,.108,fwidth(p.x));
-    return (band+.39*rim)*alpha;
- }
- float motionMarks(vec2 p,float mud,float jitter){
-    float x=mod(p.x+6.85,13.7)-6.85;
-    vec2 road=vec2(x+jitter*.069,p.y);
-    float a=tracks(road,.29,1.49);
-    float b=tracks(road,-2.61+.21*sin(p.y*.173),1.02);
-    float c=tracks(road,3.06,.87);
-    float d=tracks(road,.39+1.26*sin(.038*p.y),2.4);
-    return max((max(a,c*.746)+b*.834)*(.36+.65*mud),d*.48);
+ // A cell owns one irregular cart path, not a repeated road marking. The
+ // seed changes both lateral position and longitudinal breaks for every path.
+ // Widths include the loosened lip of a rut, not just the wheel contact patch.
+ float wheelWear(vec2 p){
+    float cell=floor(p.x/9.7);
+    float seed=hash21(vec2(cell,17.));
+    float drift=(value2(vec2(p.y*.045,cell+13.))-.5)*1.15;
+    float across=p.x-(cell+.5)*9.7-(seed-.5)*3.8-drift;
+    float wheel=abs(abs(across)-.65);
+    float pixel=fwidth(p.x);
+    float lip=1.-smoothstep(.12,.42+pixel*.65,wheel);
+    float use=smoothstep(.30,.72,value2(vec2(p.y*.095+seed*29.,cell+61.)));
+    float visible=1.-smoothstep(.45,1.8,pixel);
+    float scuff=(1.-smoothstep(.8,1.8,abs(across)))*.16;
+    return (lip*.84+scuff)*use*visible;
  }
 `
-function loam(p: Pen, mask: T.Texture, window: T.Vector3, close = false) {
+export function terrainMaterial(p: Pen, mask: T.Texture, window: T.Vector3, close = false) {
   const mat = new T.MeshStandardMaterial({ roughness: 0.905, metalness: 0 })
   const tex = p.textures!
   const maps = {
@@ -192,24 +191,29 @@ function loam(p: Pen, mask: T.Texture, window: T.Vector3, close = false) {
      vec3 s0=texture2D(sand,sUV).rgb;
      vec3 turf=texture2D(grass,gUV).rgb;
      float scatter=value2(xy*.37);
-     float wallEdge=1.-smoothstep(1.3,5.8,abs(min(crossX,crossZ)-7.7));
-     float trodden=smoothstep(.87,.986,m.r);
+     float roadway=smoothstep(.19,.42,m.b);
+     // Change the MATERIAL, not the R mask used to exclude grass. Atlas
+     // interpolation plus metre-scale perturbation gives soft, broken edges.
+     float compaction=roadway*smoothstep(.84,.985,m.r+.025*(value2(xy*.21)-.5));
      vec3 soil=mix(s0*vec3(.94,.99,1.08),crushed*vec3(1.65,1.56,1.37),.18+.16*scatter);
-     float debris=(1.-trodden)*(.1+.23*scatter);
+     float debris=(1.-compaction)*(.1+.23*scatter);
      soil=mix(soil,edge*vec3(.87,.89,.83),debris);
-     // Small compressed/dry patches stay metre-scale; photographs provide the
-     // centimetre grains. No 70–200 metre mottling across whole precincts.
-     soil*=.96+.12*(value2(xy*.31)-.5);
+     vec3 looseSoil=soil*vec3(1.06,1.01,.94);
+     vec3 packedSoil=soil*vec3(.80,.86,.91);
+     soil=mix(looseSoil,packedSoil,compaction);
+     // Restrained 4–12 m variation survives texture mipmapping. No city-wide
+     // brown clouds: the photographed grain remains the close-view detail.
+     float meso=.65*value2(xy*.14)+.35*value2(xy*.31+19.);
+     soil*=.97+.16*(meso-.5);
      vec3 greens=turf*vec3(.69,.82,.68);
      vec2 parallel=vec2(xy.x+sign(-xy.x)*2955.,xy.y);
      vec2 coords=mix(xy,parallel,step(.5,inMarket));
-     float ns=motionMarks(coords,scatter,0.);
-     float ew=motionMarks(vec2(xy.y-844.,xy.x),1.-scatter,0.);
+     float ns=wheelWear(coords);
+     float ew=wheelWear(vec2(xy.y-844.,xy.x));
      float axialNS=step(.21,m.b)*(1.-smoothstep(.61,.864,m.b));
      float axialEW=smoothstep(.61,.864,m.b);
      float rut=max(ns*max(axialNS,inMarket*(1.-smoothstep(5.3,8.,crossX))),ew*max(axialEW,inMarket*(1.-smoothstep(5.2,8.,crossZ))));
-     float passage=smoothstep(.29,.64,value2(xy*vec2(.033,.009)));
-     rut*=.28*(.35+.65*value2(xy*vec2(1.06,.186)))*(.27+.73*passage);
+     rut*=.21*(.4+.6*scatter)*max(compaction,mainMarket);
      vec3 groundTint=mix(greens,soil,ratio);
      groundTint*=1.-rut;
      // Live shadows already cover the foreground. A faint atlas envelope is
@@ -221,6 +225,10 @@ function loam(p: Pen, mask: T.Texture, window: T.Vector3, close = false) {
      vec3 bank=mix(groundTint,crushed*vec3(1.11,1.08,.92),wetEdge*.62);
      diffuseColor.rgb=bank*(1.-.24*wetEdge);
     `,
+        )
+        .replace(
+          '#include <roughnessmap_fragment>',
+          '#include <roughnessmap_fragment>\nroughnessFactor=mix(.98,.83,compaction);',
         )
         .replace(
           '#include <fog_fragment>',
@@ -244,11 +252,11 @@ function loam(p: Pen, mask: T.Texture, window: T.Vector3, close = false) {
       vec3 mixN=mix(soilN,dirt,ratio);
       vec2 dts=vec2(dFdx(rut),dFdy(rut));
       vec3 lifted=(viewMatrix*vec4(mixN.x,0.,mixN.y,0.)).xyz;
-      normal=normalize(normal+lifted*(.62+.62*detail)+vec3(dts*.64,0.));
+      normal=normalize(normal+lifted*(.62+.62*detail)*mix(1.,.56,compaction)+vec3(dts*.64,0.));
     `,
         )
   }
-  mat.customProgramCacheKey = () => 'tang-ground-photo-6-' + Number(close)
+  mat.customProgramCacheKey = () => 'tang-ground-bed-7-' + Number(close)
   return mat
 }
 
@@ -343,7 +351,7 @@ export function layEarth(p: Pen, g: CanvasRenderingContext2D | undefined) {
   mask.flipY = false
   mask.anisotropy = 4
   const window = new T.Vector3(0, 0, -1)
-  const shader = loam(p, mask, window),
+  const shader = terrainMaterial(p, mask, window),
     parts: T.BufferGeometry[] = []
   // Split the surface so that near-ground views discard whole regions.
   const size = 1200,
@@ -377,7 +385,7 @@ export function layEarth(p: Pen, g: CanvasRenderingContext2D | undefined) {
     },
   })
   const low = typeof innerWidth !== 'undefined' && innerWidth < 740
-  const closeShader = loam(p, mask, window, true)
+  const closeShader = terrainMaterial(p, mask, window, true)
   const closeMesh = new T.Mesh(new T.BufferGeometry(), closeShader)
   closeMesh.receiveShadow = true
   closeMesh.visible = false

@@ -1,38 +1,66 @@
-# 城阙志声音素材与来源
+# Audio sources and licences
 
-本目录的 8 个 MP3 全部由仓库内脚本 [scripts/audio-synth.mjs](../../scripts/audio-synth.mjs) 离线原创合成，没有使用任何外部曲库、影视或商业音乐、采样包、第三方音色库、生成式音频模型、付费服务或用户上传文件。因此不存在需要核对的外部素材许可；这里只记录本项目自己的合成来源、分发许可和使用边界。
+## Music: complete creator-produced recordings, not project synthesis
 
-外部素材核查结论：本次没有引入任何外部音频或样本，因此没有新的第三方许可需要核验；仓库既有的 Poly Haven 与 MakeHuman 等 CC0 素材清单见 [public/film/SOURCES.md](../film/SOURCES.md) 与 [NOTICE.md](../../NOTICE.md)，本次均未改动。
+The rejected procedural BGM has been replaced by **two complete recordings by Kevin MacLeod**, distributed under **Creative Commons Attribution 4.0 (CC BY 4.0)**. These files are **not CC0 and not original music by this project**. No film/game soundtrack extraction, signup, credentials, paid service or generative model was used.
 
-## 许可
+Required credit (retain in an accessible site credits/source link as well as with redistributed audio):
 
-- 本目录的音频文件（`bgm-day.mp3`、`bgm-night.mp3`、`amb-market.mp3`、`amb-street.mp3`、`amb-woods.mp3`、`amb-water.mp3`、`amb-night.mp3`、`hoof.mp3`）由本项目原创制作，按 **CC0 1.0 通用（公有领域贡献）** 发布，可自由复制、修改和再分发；如方便，请保留“城阙志 contributors”署名。许可说明参见 <https://creativecommons.org/publicdomain/zero/1.0/>。
-- 合成脚本和仓库其他代码使用 [MIT 许可](../../LICENSE)。脚本依赖 Node.js 和 FFmpeg（libmp3lame）离线编码；FFmpeg 只是制作工具，不随站点分发，也不包含在本目录的音频文件中。
-- 原有的街巷人声包 `src/scene/people/street.mp3` 不在本目录，来源与 AI 合成说明见 [public/film/SOURCES.md](../film/SOURCES.md#中文对白)；本次没有修改或重新分发该语音包的来源记录。
+> “Guzheng City” and “Ripples” — Kevin MacLeod ([incompetech.com](https://incompetech.com/)). Licensed under [Creative Commons: By Attribution 4.0](https://creativecommons.org/licenses/by/4.0/). Modified for this project by loudness normalization, 20 ms edge fades and MP3 re-encoding; complete compositions retained.
 
-## 内容与边界
+The full legal terms are included in [CC-BY-4.0.txt](CC-BY-4.0.txt). Recording-specific URLs, identifiers, source/output SHA-256 hashes and measurements are also available in [music-licenses.json](music-licenses.json). CC BY permits commercial use, redistribution and adaptation with attribution; neither NC nor ND applies. No endorsement by the artist is implied.
 
-**配乐（`bgm-day.mp3`、`bgm-night.mp3`）是现代原创配乐，属于历史氛围演绎，不是唐代或任何古代乐曲的复原，也不能作为真实古代音乐、乐器音色或演奏方式的证据。** 拨弦与笛/箫类音色由脚本中的加法/拨弦合成近似，五声音阶与和声进行由本项目编写。日间与夜间使用同一组五声音高（G、A、B、D、E），便于昼夜等功率交叉淡化。
+### Verified original-creator evidence
 
-环境音与蹄声是程序合成的氛围演绎，不是实地录音，也不声称对应某个具体历史地点或时刻的声景。合成没有使用机械单频循环：风声、水声、人群、虫鸣和鸟鸣由多频段滤波噪声、随机事件、周期与非周期包络及混响叠加而成。
+Verified on 2026-12-31 against the creator's own [machine-readable catalog](https://incompetech.com/music/royalty-free/pieces.json), which powers the original track pages below (`fetch('pieces.json')` in their HTML). Each exact track entry supplies its ISRC, filename, direct recording URL, `license` and `credit`; this is a licence for these recordings, not a public-domain-composition claim. The raw creator HTML and catalog snapshot are retained locally in `.local/retry/music/`.
 
-## 文件清单
+| Runtime file | Exact title / artist | Original creator page | Direct recording | Licence |
+| --- | --- | --- | --- | --- |
+| `bgm-day.mp3` | Guzheng City / Kevin MacLeod; ISRC USUAN2100001 | [Track page](https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN2100001) | [Creator MP3](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Guzheng%20City.mp3) | CC BY 4.0 |
+| `bgm-night.mp3` | Ripples / Kevin MacLeod; ISRC USUAN1100691 | [Track page](https://incompetech.com/music/royalty-free/index.html?Search=Search&isrc=USUAN1100691) | [Creator MP3](https://incompetech.com/music/royalty-free/mp3-royaltyfree/Ripples.mp3) | CC BY 4.0 |
 
-在仓库根目录运行 `node scripts/audio-synth.mjs`（需要 Node.js 22.12+ 与带 `libmp3lame` 的 FFmpeg）。该命令会覆盖本目录的 8 个 MP3；只做核验时不要重新生成。种子固定，音频内容可复现；不同 FFmpeg/libmp3lame 版本可能产生不同 MP3 字节，故下表 SHA-256 对应本次生成环境（FFmpeg 8.1、libmp3lame）。时长按解码后的有效采样计，码率按现有文件实测；环境层的脚本请求值为 72 kbps，但当前编码器实际输出 64 kbps。
+Selection rationale is based on the **creator's descriptions, not a claimed human audition**: Guzheng City lists guzheng and dhol percussion, “Bright, Calming, Relaxed”, 104 BPM; Ripples is described as a solitary plucked-string piece, “Calming, Mystical, Relaxed”, 57 BPM. Ripples' instrument field says “Koto” while its prose says “Chinese guzheng”; we do not resolve that discrepancy by inventing a performance provenance. These are modern background compositions, **not Tang music reconstructions or evidence of authentic historical instrumentation**. Their recording/sampling method is not established here.
 
-| 文件             |     时长 |        大小 | 编码                       | 内容与种子                                                                     | SHA-256                                                            |
-| ---------------- | -------: | ----------: | -------------------------- | ------------------------------------------------------------------------------ | ------------------------------------------------------------------ |
-| `bgm-day.mp3`    | 106.67 s | 1,281,052 B | 96 kbps / 44.1 kHz 立体声  | 日间原创配乐：72 BPM、32 小节，拨弦、低音铺底、柔和笛/箫与弱钟；种子 71001     | `3f890ba519abb0b5508c808ce99d53b3ca1f86c004b4ca353880764043f4cf11` |
-| `bgm-night.mp3`  | 116.36 s | 1,397,350 B | 96 kbps / 44.1 kHz 立体声  | 夜间原创配乐：66 BPM、32 小节，低音区拨弦与箫类长音，更空疏；种子 71002        | `12c9f087d89a441883b67962a526d59eb35cebc32bc2dde3e138cdccd2cb27d5` |
-| `amb-market.mp3` |  28.00 s |   224,672 B | 64 kbps / 44.1 kHz 立体声  | 市集：多声部低语式共振峰噪声、低频底噪、稀疏陶瓷/金属细响与木器轻碰；种子 3101 | `faac79369bd2c75dd6c244e13ec37a7cde77cd04bc6757aa3885db0433a150b7` |
-| `amb-street.mp3` |  36.00 s |   288,819 B | 64 kbps / 44.1 kHz 立体声  | 主街：缓慢起伏的风声、远处车轮/蹄步/木器与极轻钟声；种子 3201                  | `ca5911be43795bcfc577fbe658debc1ca8453e5b502a45d4a5a1830992522acc` |
-| `amb-woods.mp3`  |  32.00 s |   256,639 B | 64 kbps / 44.1 kHz 立体声  | 林荫：叶响与稀疏鸟鸣（口哨、颤音、啭鸣三类）；种子 3301                        | `b07dae5fdc49d584b8a9f4ae9d887b20eb4fbc492fc6a5559e4d0f920bebcae8` |
-| `amb-water.mp3`  |  24.00 s |   192,677 B | 64 kbps / 44.1 kHz 立体声  | 近水：多层拍岸/流水噪声与稀疏气泡；种子 3401                                   | `bafcc1deeac6b5b77559725d96cf92175dfb8f97e9db0bba625e3d931afaff07` |
-| `amb-night.mp3`  |  28.00 s |   224,660 B | 64 kbps / 44.1 kHz 立体声  | 夜间：远处虫鸣脉冲、微风与偶发轻响；种子 3501                                  | `e8649b1905f0f8c7f9958f930de9a21e73b5fd196aa5383871755736d927d905` |
-| `hoof.mp3`       |   1.38 s |    11,879 B | 64 kbps / 22.05 kHz 单声道 | 四组离线合成蹄声，偏移 0/0.32/0.64/0.96 s，供按速度调度；种子 9100–9103        | `6d430c4ef8694cffc0d25098eeebf65acb70f2c49136615bed1c13ed696445c5` |
+### Preparation and measurements
 
-新增音频合计 3,877,748 B（约 3.70 MiB），低于 6 MiB 目标。所有文件只在访客明确点击声音开关后按需加载；静音启动不请求本目录任何音频。
+Both compositions retain the entire source timeline and cadence, with no arbitrary loop splice, rearrangement, added instrument, tempo change or pitch change. FFmpeg 8.1 / libmp3lame performs two-pass **linear** loudness normalization (target -24 LUFS, ceiling -3 dBTP, LRA target 11), 20 ms safety fades at the outer edges, then 128 kbps / 44.1 kHz stereo MP3 encoding. Linear mode was verified; there is no dynamic normalization/compression in the prepared files. Exact FFmpeg filters and measurements are saved in `.local/retry/music/preparation-report.json` and the per-file FFmpeg logs.
 
-## 离线试听
+| File | Encoded duration | Bytes | Integrated LUFS | True peak | SHA-256 |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `bgm-day.mp3` | 114.076735 s | 1,826,493 | -24.45 | -7.25 dBTP | `56ccae942e933759075d65be023c662ea4b5e2ad128471d5c2ed526a3cc36636` |
+| `bgm-night.mp3` | 205.453061 s | 3,288,504 | -24.45 | -6.64 dBTP | `562e2fc7a88bab2f3683a8ca9bb224076c87156f8ce9965158a40505af7c6075` |
 
-脚本同时在 `.local/audio-preview/soundscape-preview.wav` 导出 20 秒立体声 44.1 kHz WAV 试听混音（约 3.5 MiB，不随站点发布）：0–4 s 日间配乐/街风/林荫/蹄声，4–9 s 加入市集，9–13 s 近水与林荫，12–20 s 交叉淡入夜间配乐与虫鸣、近水。试听文件用于人工验收，不代替实机浏览器播放测试；协调者已在真实 Chrome 完成播放与信号验证（见[声音设计](../../docs/soundscape.md)），但仍未进行人耳听感评价。
+Original downloaded SHA-256:
+
+- Guzheng City: `7d117a43cad22ff05b32340f2bd331368c48342f503eab85b1e5c403043d4be6` (3,654,552 bytes).
+- Ripples: `a2a2c0df863955d4ae4801aae7cf51c716e255aadfd7e87419228c5c5182c87c` (8,220,237 bytes).
+
+The two shipped music files total 5,114,997 bytes. All eight MP3 files total **6,314,343 bytes (6.022 MiB)**: slightly over the old 6 MiB limit, below the replacement budget of 12 MiB. Shortening a composition solely to meet the old duration assertion would defeat this replacement.
+
+Reproduce from the repository root:
+
+```sh
+node scripts/prepare-music.mjs
+# Or reuse a verified local cache containing guzheng-city.mp3 and ripples.mp3:
+node scripts/prepare-music.mjs --source-dir=/path/to/cache
+node --test tests/music-assets.test.mjs
+```
+
+The preparation script downloads only these two source recordings if missing and refuses a source SHA-256 mismatch. It never substitutes synthesized music. Requires Node.js, curl, ffprobe and FFmpeg with libmp3lame; no runtime network dependency on the creator. FFmpeg versions can change MP3 bytes, so compare the resulting report before updating the pinned manifest. Do not silently accept a changed upstream recording.
+
+**Audition is still required.** Compact processed excerpts are `.local/retry/music/day-audition.mp3` (first 32 s) and `night-audition.mp3` (first 40 s), each with a preview-only ending fade. I could decode and measure the audio but could not actually listen; neither the catalog adjectives nor LUFS/FFT measurements demonstrate that the music sounds pleasant or fits the scene. The user is the final listening judge. If either piece is unsuitable, keep music off rather than restoring the rejected oscillators. Full assets—not excerpts—are used by the runtime. These are finite compositions, not claimed gapless loops; playback must preserve a pause between repetitions and must not superimpose independent day/night melodies.
+
+## Unchanged original ambience and hoof effects
+
+Only the **six files below** remain project-original procedural audio (现代原创环境音 / 原创合成), released under [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/). Optional credit: 城阙志 contributors. They are not field recordings or historical soundscape evidence. No third-party sample was used for these six assets. Existing `src/scene/people/street.mp3` is outside this directory; see [film sources](../film/SOURCES.md) for its separate provenance.
+
+| File | Duration | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `amb-market.mp3` | 28 s | 224,672 | `faac79369bd2c75dd6c244e13ec37a7cde77cd04bc6757aa3885db0433a150b7` |
+| `amb-street.mp3` | 36 s | 288,819 | `ca5911be43795bcfc577fbe658debc1ca8453e5b502a45d4a5a1830992522acc` |
+| `amb-woods.mp3` | 32 s | 256,639 | `b07dae5fdc49d584b8a9f4ae9d887b20eb4fbc492fc6a5559e4d0f920bebcae8` |
+| `amb-water.mp3` | 24 s | 192,677 | `bafcc1deeac6b5b77559725d96cf92175dfb8f97e9db0bba625e3d931afaff07` |
+| `amb-night.mp3` | 28 s | 224,660 | `e8649b1905f0f8c7f9958f930de9a21e73b5fd196aa5383871755736d927d905` |
+| `hoof.mp3` | 1.38 s | 11,879 | `6d430c4ef8694cffc0d25098eeebf65acb70f2c49136615bed1c13ed696445c5` |
+
+`node scripts/audio-synth.mjs` now regenerates only those ambient/hoof files and **cannot overwrite either licensed BGM**, including with `--only=bgm-day` or `--only=bgm-night`. Its old score helpers remain unused for compatibility, not as a music fallback. The old `.local/audio-preview/soundscape-preview.wav` belongs to the rejected score and is not a current audition. Code remains under the repository's [MIT licence](../../LICENSE).

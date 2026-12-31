@@ -51,6 +51,8 @@ type MediaLike = {
   preload: string
   loop: boolean
   paused?: boolean
+  ended?: boolean
+  currentTime?: number
   play(): Promise<void> | void
   pause(): void
   addEventListener(type: string, listener: () => void): void
@@ -97,7 +99,11 @@ const HOOF_RATES = [0.97, 1.03, 0.99, 1.05]
 const MEDIA_START_THRESHOLD = 0.01
 const MEDIA_STOP_HOLD = 4
 const REGION_INTERVAL = 0.25
-const MUSIC_FADE_TC = 2.4
+const MUSIC_FADE_OUT = 0.65
+const MUSIC_FADE_IN = 0.9
+const MUSIC_REPEAT_GAP = 6
+const AMBIENT_FADE_OUT = 1.2
+const AMBIENT_FADE_IN = 1.8
 const AMBIENT_FADE_TC = 2.0
 const VOLUME_TC = 0.12
 const MASTER_TC = 0.2
@@ -111,12 +117,25 @@ type MediaEntry = {
   el: MediaLike
   source: MediaElementAudioSourceNode
   playing: boolean
+  ready: boolean
   playRequest: number
   failed: boolean
   blocked: boolean
   silentSince: number | null
   errorListener: () => void
+  endedListener?: () => void
+  replayAt?: number
 }
+
+type Foreground = {
+  current?: string
+  fadingOutUntil?: number
+  target: number
+  fadeOut: number
+  fadeIn: number
+}
+
+type GainRamp = { from: number; to: number; start: number; end: number }
 
 const EMPTY_WEIGHTS: RegionWeights = {
   market: 0,
@@ -129,7 +148,7 @@ const EMPTY_WEIGHTS: RegionWeights = {
 const clamp01 = (value: number) => Math.min(1, Math.max(0, value))
 
 /**
- * One AudioContext owns the whole soundscape: an original day/night score,
+ * One AudioContext owns the whole soundscape: day/night music,
  * region-mixed ambience, speed-driven hoofbeats and the existing street voices.
  * Audio is created only after an explicit gesture, loads lazily per region and
  * never blocks rendering when a file or context fails.
@@ -172,6 +191,19 @@ export class Soundscape {
     night: 0,
   }
   private lastGainTargets: Record<string, number> = {}
+  private ramps: Record<string, GainRamp> = {}
+  private musicChoice: MusicKey = 'day'
+  private ambientChoice?: AmbientLayer
+  private musicForeground: Foreground = {
+    target: 1,
+    fadeOut: MUSIC_FADE_OUT,
+    fadeIn: MUSIC_FADE_IN,
+  }
+  private ambientForeground: Foreground = {
+    target: 0,
+    fadeOut: AMBIENT_FADE_OUT,
+    fadeIn: AMBIENT_FADE_IN,
+  }
 
   private ground?: GroundLike
   private cityId = ''
@@ -216,7 +248,6 @@ export class Soundscape {
         if (!Ctor) throw Error('HTMLAudioElement unavailable')
         const el = new Ctor()
         el.preload = 'none'
-        el.loop = true
         el.src = src
         return el as unknown as MediaLike
       })
@@ -267,7 +298,9 @@ export class Soundscape {
       this.ground && frame
         ? sampleRegions(this.ground, frame.x, frame.z, frame.night)
         : { ...this.rawWeights }
-    const predicted = frame ? ambientTargets(weights, frame.height) : { ...EMPTY_WEIGHTS }
+    const predicted = frame
+      ? ambientTargets(weights, frame.height, this.ambientChoice)
+      : { ...EMPTY_WEIGHTS }
     const zoneOrder: (keyof RegionWeights)[] = ['market', 'water', 'woods', 'night', 'street']
     let zone: keyof RegionWeights | 'quiet' = 'quiet'
     let best = 0.12
@@ -455,7 +488,7 @@ export class Soundscape {
     this.hoofGainNode = hoofGainNode
     this.voiceInput = voiceInput
     this.voiceVolume = voiceVolume
-    this.lastGainTargets = {}
+    this.lastGainTargets = { 'music:day': 0, 'music:night': 0 }
   }
 
   private canRun() {
@@ -566,11 +599,8 @@ export class Soundscape {
       this.applyVolumes(now)
       if (!on) {
         if (layer === 'music') {
-          this.musicDay?.gain.setTargetAtTime(0, now, VOLUME_TC)
-          this.musicNight?.gain.setTargetAtTime(0, now, VOLUME_TC)
-          this.lastGainTargets['music:day'] = 0
-          this.lastGainTargets['music:night'] = 0
           this.pauseMediaWhere((entry) => entry.bus === 'music')
+          this.resetForeground(this.musicForeground)
         } else if (layer === 'ambient') {
           for (const ambient of AMBIENT_LAYERS) {
             this.ambientGains[ambient]?.gain.setTargetAtTime(0, now, VOLUME_TC)
@@ -580,6 +610,7 @@ export class Soundscape {
           this.lastGainTargets.hoof = 0
           this.stopHoofSources()
           this.pauseMediaWhere((entry) => entry.bus === 'ambient')
+          this.resetForeground(this.ambientForeground)
         }
       } else {
         for (const entry of this.media.values()) {
@@ -697,41 +728,109 @@ export class Soundscape {
       this.regionValid = true
     }
 
-    const ambient = ambientTargets(this.rawWeights, frame.height)
-    for (const layer of AMBIENT_LAYERS) {
-      const target = this.prefs.ambient ? ambient[layer] : 0
-      this.layerTargets[layer] = target
-      const gain = this.ambientGains[layer]
-      const key = 'amb:' + layer
-      if (gain) {
-        const last = this.lastGainTargets[key]
-        if (last === undefined || Math.abs(target - last) > 0.008) {
-          gain.gain.setTargetAtTime(target, now, AMBIENT_FADE_TC)
-          this.lastGainTargets[key] = target
-        }
-      }
-      this.syncMedia('amb-' + layer, target, now)
+    const ambient = ambientTargets(this.rawWeights, frame.height, this.ambientChoice)
+    this.ambientChoice = AMBIENT_LAYERS.find(
+      (layer) => layer !== 'street' && ambient[layer] > MEDIA_START_THRESHOLD,
+    )
+    const wind = this.prefs.ambient ? ambient.street : 0
+    this.layerTargets.street = wind
+    if (Math.abs(wind - (this.lastGainTargets['amb:street'] ?? -1)) > 0.008) {
+      this.ambientGains.street?.gain.setTargetAtTime(wind, now, AMBIENT_FADE_TC)
+      this.lastGainTargets['amb:street'] = wind
     }
+    this.syncMedia('amb-street', wind, now)
+    this.syncForeground(
+      this.ambientForeground,
+      this.prefs.ambient && this.ambientChoice ? 'amb-' + this.ambientChoice : undefined,
+      this.ambientChoice ? ambient[this.ambientChoice] : 0,
+      now,
+    )
 
-    const score = musicTargets(night)
-    const dayTarget = this.prefs.music ? score.day : 0
-    const nightTarget = this.prefs.music ? score.night : 0
-    if (this.musicDay && this.musicNight) {
-      const lastDay = this.lastGainTargets['music:day']
-      if (lastDay === undefined || Math.abs(dayTarget - lastDay) > 0.008) {
-        this.musicDay.gain.setTargetAtTime(dayTarget, now, MUSIC_FADE_TC)
-        this.lastGainTargets['music:day'] = dayTarget
-      }
-      const lastNight = this.lastGainTargets['music:night']
-      if (lastNight === undefined || Math.abs(nightTarget - lastNight) > 0.008) {
-        this.musicNight.gain.setTargetAtTime(nightTarget, now, MUSIC_FADE_TC)
-        this.lastGainTargets['music:night'] = nightTarget
-      }
-    }
-    this.syncMedia('music-day', dayTarget, now)
-    this.syncMedia('music-night', nightTarget, now)
+    const score = musicTargets(night, this.musicChoice)
+    this.musicChoice = score.day ? 'day' : 'night'
+    this.syncForeground(
+      this.musicForeground,
+      this.prefs.music ? 'music-' + this.musicChoice : undefined,
+      1,
+      now,
+    )
 
     this.applyHooves(now, frame)
+  }
+
+  /** Finite, sequential handoff: even late play promises cannot start a second foreground. */
+  private syncForeground(
+    group: Foreground,
+    desired: string | undefined,
+    target: number,
+    now: number,
+  ) {
+    group.target = target
+    if (group.current && group.current !== desired) {
+      const old = this.media.get(group.current)
+      if (old?.replayAt !== undefined) {
+        // The composition already ended: cancel its pending repeat, not a new
+        // song selected during the gap, and do not fade an already-silent source.
+        old.replayAt = undefined
+        this.resetForeground(group)
+      }
+    }
+    if (group.fadingOutUntil !== undefined) {
+      if (now < group.fadingOutUntil) return
+      const old = group.current && this.media.get(group.current)
+      if (old) this.pauseMedia(old)
+      this.resetForeground(group)
+    }
+    if (group.current && group.current !== desired) {
+      this.rampMedia(group.current, 0, now, group.fadeOut)
+      group.fadingOutUntil = now + group.fadeOut
+      return
+    }
+    if (!desired) return
+    group.current = desired
+    this.syncMedia(desired, target, now)
+    const entry = this.media.get(desired)
+    if (entry?.ready && entry.playing) this.rampMedia(desired, target, now, group.fadeIn)
+  }
+
+  private resetForeground(group: Foreground) {
+    group.current = undefined
+    group.fadingOutUntil = undefined
+  }
+
+  private foregroundFor(entry: MediaEntry) {
+    return entry.bus === 'music'
+      ? this.musicForeground
+      : entry.layer !== 'street'
+        ? this.ambientForeground
+        : undefined
+  }
+
+  private rampMedia(id: string, target: number, now: number, duration: number) {
+    const meta = MEDIA_META[id]
+    if (!meta) return
+    const key = meta.bus === 'music' ? 'music:' + meta.music : 'amb:' + meta.layer
+    const gain =
+      meta.bus === 'music'
+        ? meta.music === 'day'
+          ? this.musicDay
+          : this.musicNight
+        : this.ambientGains[meta.layer]
+    if (!gain) return
+    const previous = this.ramps[id]
+    if (duration > 0 && previous && Math.abs(previous.to - target) <= 0.008) return
+    // Track our finite ramps explicitly: AudioParam.value can be the scheduled
+    // endpoint in mocks, and cancelScheduledValues alone does not hold a ramp.
+    const progress = previous
+      ? clamp01((now - previous.start) / Math.max(0.000001, previous.end - previous.start))
+      : 1
+    const held = previous ? previous.from + (previous.to - previous.from) * progress : 0
+    gain.gain.cancelScheduledValues(now)
+    gain.gain.setValueAtTime(duration ? held : target, now)
+    if (duration) gain.gain.linearRampToValueAtTime(target, now + duration)
+    this.ramps[id] = { from: duration ? held : target, to: target, start: now, end: now + duration }
+    this.lastGainTargets[key] = target
+    if (meta.bus === 'ambient') this.layerTargets[meta.layer] = target
   }
 
   private syncMedia(id: string, target: number, now: number) {
@@ -742,6 +841,10 @@ export class Soundscape {
       if (entry?.failed || this.failed.has(id)) return
       if (!entry) entry = this.createMedia(id)
       if (!entry) return
+      if (entry.replayAt !== undefined) {
+        if (now < entry.replayAt) return
+        entry.replayAt = undefined
+      }
       entry.silentSince = null
       if (!entry.playing) this.playMedia(entry)
     } else if (entry) {
@@ -761,7 +864,7 @@ export class Soundscape {
     try {
       el = this.mediaFactory(url)
       el.preload = 'none'
-      el.loop = true
+      el.loop = meta.bus === 'ambient'
       if (!el.src) el.src = url
     } catch (error) {
       this.fail(id, error)
@@ -793,6 +896,7 @@ export class Soundscape {
       el,
       source,
       playing: false,
+      ready: false,
       playRequest: 0,
       failed: false,
       blocked: false,
@@ -808,19 +912,59 @@ export class Soundscape {
     entry.playing = true
     const request = ++entry.playRequest
     try {
+      if (entry.bus === 'music') {
+        this.clearEndedListener(entry)
+        // Interrupted music resumes its position; only a completed composition
+        // starts over, with no assumption about the duration of its source file.
+        if (entry.el.ended) entry.el.currentTime = 0
+        entry.endedListener = () => {
+          if (
+            this.disposed ||
+            request !== entry.playRequest ||
+            !entry.playing ||
+            !entry.el.ended ||
+            this.musicForeground.current !== entry.id
+          )
+            return
+          entry.replayAt = this.context!.currentTime + MUSIC_REPEAT_GAP
+          this.pauseMedia(entry)
+        }
+        entry.el.addEventListener('ended', entry.endedListener)
+      }
       const result = entry.el.play()
-      if (result && typeof (result as Promise<void>).catch === 'function') {
-        ;(result as Promise<void>).catch((error) => {
+      Promise.resolve(result).then(
+        () => {
+          if (this.disposed || request !== entry.playRequest || !entry.playing || !this.canRun())
+            return
+          entry.ready = true
+          const group = this.foregroundFor(entry)
+          if (group?.current === entry.id && group.fadingOutUntil === undefined) {
+            // A slow load must not consume its fade while silent and then enter at full gain.
+            this.rampMedia(entry.id, group.target, this.context!.currentTime, group.fadeIn)
+          }
+        },
+        (error) => {
           // pause() rejects a pending play; its result cannot fail a later play.
           if (!this.disposed && request === entry.playRequest) this.mediaFailed(entry, error)
-        })
-      }
+        },
+      )
     } catch (error) {
       this.mediaFailed(entry, error)
     }
   }
 
+  private clearEndedListener(entry: MediaEntry) {
+    if (!entry.endedListener) return
+    try {
+      entry.el.removeEventListener('ended', entry.endedListener)
+    } catch {
+      // Ignore listener removal failures on a released media element.
+    }
+    entry.endedListener = undefined
+  }
+
   private mediaFailed(entry: MediaEntry, error: unknown) {
+    this.clearEndedListener(entry)
     if (entry.failed) return
     if ((error as { name?: string })?.name === 'NotAllowedError') {
       entry.playing = false
@@ -833,6 +977,7 @@ export class Soundscape {
   private failMedia(id: string, error: unknown) {
     const entry = this.media.get(id)
     if (entry && !entry.failed) {
+      this.clearEndedListener(entry)
       entry.failed = true
       entry.playing = false
       try {
@@ -850,6 +995,14 @@ export class Soundscape {
   }
 
   private pauseMedia(entry: MediaEntry) {
+    // EOF may precede delivery of its queued ended event. Preserve that gap even
+    // if a hide/pause/master gesture invalidates the old listener first.
+    if (entry.bus === 'music' && entry.playing && entry.el.ended && entry.replayAt === undefined) {
+      entry.replayAt = (this.context?.currentTime ?? 0) + MUSIC_REPEAT_GAP
+    }
+    this.clearEndedListener(entry)
+    if (this.foregroundFor(entry)) this.rampMedia(entry.id, 0, this.context?.currentTime ?? 0, 0)
+    entry.ready = false
     if (!entry.playing) return
     entry.playing = false
     entry.playRequest++
@@ -862,6 +1015,8 @@ export class Soundscape {
 
   private pauseAllMedia() {
     for (const entry of this.media.values()) this.pauseMedia(entry)
+    this.resetForeground(this.musicForeground)
+    this.resetForeground(this.ambientForeground)
   }
 
   private pauseMediaWhere(match: (entry: MediaEntry) => boolean) {
@@ -1008,6 +1163,7 @@ export class Soundscape {
     this.disposed = true
     this.stopHoofSources()
     for (const entry of this.media.values()) {
+      this.clearEndedListener(entry)
       entry.playing = false
       try {
         entry.el.pause()

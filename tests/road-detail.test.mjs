@@ -25,7 +25,7 @@ test('道路的夯实路心与松土路肩保持数据中的宽度和方向', ()
     const bands = terrain.roadBands({ a, b, w: width, kind: 'road' })
     assert.deepEqual(
       bands.map((s) => s.width),
-      [width + 4, width, width - Math.min(4, width * 0.22)],
+      [width + 4, width, width - Math.min(18, width * 0.24)],
     )
     assert.ok(bands.every((s) => s.a === a && s.b === b))
     assert.ok(bands[2].packed > bands[1].packed)
