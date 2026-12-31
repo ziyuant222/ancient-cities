@@ -482,17 +482,28 @@ export function goods(b: Joinery, kind: number) {
     bundle(b, 1.18, 0.08, -0.217, 1.19, mustard)
   } else if (kind === 2 || kind === 7) {
     for (let i = 0; i < 7; i++) {
-      jar(b, (i - 3) * 0.474, base + 0.019, -0.173, i + 2 * kind, rand() * 0.6 + 0.58, true)
-      for (let j = 0; j < (i % 4) + 1; j++)
+      // Tall vessels at the ends. Low dishes leave room for a pair of
+      // matching cups and for hands to reach across the counter.
+      const height = Math.abs(i - 3) === 3 ? 0.89 : Math.abs(i - 3) === 2 ? 0.51 : 0.335
+      jar(
+        b,
+        (i - 3) * 0.474,
+        base + 0.016,
+        -0.173,
+        i + 2 * kind,
+        height * (0.94 + 0.11 * rand()),
+        true,
+      )
+      for (let j = 0; j < (i === 3 ? 1 : (i % 4) + 1); j++)
         b.lathe(
           (i - 3) * 0.48,
           base + 0.018 + 0.047 * j,
           0.253,
           bowl,
-          pottery[(i + j) % pottery.length],
+          i === 3 || i === 4 ? celadon : pottery[(i + j) % pottery.length],
           S.Ceramic,
-          13,
-          0.82,
+          28,
+          i === 3 || i === 4 ? 0.468 : 0.7,
         )
     }
     for (let i = 0; i < 4; i++) jar(b, (i - 1.5) * 0.61, 0.08, 0.097, 1, 0.94)

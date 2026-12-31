@@ -2,8 +2,10 @@
 
 - 城阙志贡献者编写的软件使用 [MIT](LICENSE)，自建城市数据使用 [CC BY 4.0](cities/README.md)。每个地标的 `evidence` 字段收录来源标题、外链及其支持的判断。原资料的著作权及使用条件归各权利人。
 - [Poly Haven](https://polyhaven.com/license) 的通用纹理与纯天空全景按 CC0 1.0 使用并转码。见[作品、作者和用途清单](public/film/SOURCES.md)。云层和材料表面的微小变化用于环境表现，手绘纹样与构件选材见[形制说明](docs/materials.md)。
-- 唐长安市民面部与手部基础网格、面部肤色取自 MakeHuman 社区的 CC0 美术资产。变形参数、网格处理和来源见[人物素材清单](public/film/SOURCES.md#makehuman)。处理网格使用的 [meshoptimizer](https://github.com/zeux/meshoptimizer) 为构建工具。
-- [长安实机短片](public/changan.mp4)、[四城游览演示](public/tour.mp4)和[项目截图](docs/images)直接采集自本项目的实时三维场景，使用上述自建数据和开放纹理。演示未附音乐或外部影像。
+- 四城人物的基础人体、变形数据、权重和面部贴图来自 MakeHuman 社区的 CC0 美术资产。型号、版本与重建方式见[人物素材清单](public/film/SOURCES.md#makehuman)。
+- [Boris Bikes](https://github.com/terminum-labs/boris-bikes/tree/41c265b98adc1358bde6e6a56a4b0ae064589a9b) 的部分人体读取、几何和姿态代码经修改后用于[离线制作](scripts/cast/boris/)和[实时骨骼计算](src/scene/people/boris/)，保留其 [MIT 许可](public/licenses/boris-bikes.txt)。[Bike NYC](https://bikenyc.netlify.app/credits/) 的街头互动设计提供参考。没有取用两作的人物成品或录音。
+- [meshoptimizer](https://github.com/zeux/meshoptimizer) 用于简化和压缩人物网格，网页通过 Three.js 提供的解码器读取人物包。保留 [MIT 许可](public/licenses/meshoptimizer.txt)。
+- [西市选瓷](public/people.mp4)、[四城人物跟拍](public/cast.mp4)、[长安实机短片](public/changan.mp4)、[四城游览演示](public/tour.mp4)和[项目截图](docs/images)采自本项目的实时三维场景。三段有声演示配有原创台词和 AI 合成普通话人声，使用与游览时相同的[语音素材](public/film/SOURCES.md#中文对白)。演示未附音乐或外部影像。
 - [Three.js](https://github.com/mrdoob/three.js) 提供三维渲染和水面反射辅助代码。随站点分发的[许可](public/licenses/three.txt)为 MIT。
 - [Lucide](https://github.com/lucide-icons/lucide) 提供界面图标。详见[随附许可](public/licenses/lucide.txt)。
 - 标题使用 [Ma Shan Zheng](https://github.com/googlefonts/mashanzheng) 字体子集，来源为 `@fontsource/ma-shan-zheng`，保留 [SIL Open Font License 1.1](public/licenses/ma-shan-zheng.txt)。如需补入新城字形，安装 `fonttools[woff]` 和项目依赖后运行 `sh scripts/subset-font.sh`。其余文字使用系统字体。

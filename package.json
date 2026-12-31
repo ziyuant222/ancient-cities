@@ -1,6 +1,6 @@
 {
   "name": "ancient-cities",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "type": "module",
   "description": "城阙志 · 一起复原中国古代城市。A community atlas of Chinese cities through history.",
@@ -21,7 +21,9 @@
     "test:walk": "node scripts/walkthrough.mjs",
     "test:browser": "node scripts/browser-test.mjs",
     "test:ride": "node scripts/ride.mjs",
-    "test:cinema": "node scripts/cinema.mjs"
+    "test:cinema": "node scripts/cinema.mjs",
+    "test:people": "node scripts/people.mjs",
+    "review:people": "node scripts/inspect-cast.mjs"
   },
   "dependencies": {
     "@fontsource/ma-shan-zheng": "6.0.1",

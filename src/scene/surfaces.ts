@@ -92,6 +92,18 @@ export class Textures {
     this.cache.set(id, tex)
     return tex
   }
+  track(name: string, loading: Promise<void>) {
+    const task = loading
+      .catch((reason) => {
+        this.failures.add(name)
+        console.warn('Unavailable scene asset', name, reason)
+      })
+      .finally(() => {
+        this.tasks.delete(task)
+        this.changed = true
+      })
+    this.tasks.add(task)
+  }
   pending() {
     return Promise.all([...this.tasks])
   }

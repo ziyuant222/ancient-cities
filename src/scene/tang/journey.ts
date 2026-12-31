@@ -17,6 +17,8 @@ export interface Shot {
   target: Vec
   fov: number
   focus: number
+  // Pull back and refocus during the handoff between two speakers.
+  reveal?: { begin: number; end: number; focus: number; fov: number }
   night: number
   time: number
   frames: number
@@ -53,7 +55,7 @@ export const sequence: Shot[] = [
     focus: 4.3,
     night: 0,
     time: 28,
-    frames: 59,
+    frames: 108,
     seconds: 6,
   },
   {
@@ -76,17 +78,18 @@ export const sequence: Shot[] = [
     id: 'shawl',
     site: 'xishi',
     title: '西市 · 选瓷',
-    detail: '绢帛披肩，髻上簪花。额前的一点朱色取意于唐代彩绘仕女俑。',
-    from: [-2946.17, 1.55, 862.38],
-    look: [-2947.43, 1.157, 860.13],
-    to: [-2945.88, 1.499, 861.961],
-    target: [-2947.715, 1.18, 859.948],
-    fov: 38,
-    focus: 2.6,
+    detail: '客人捧起青釉盏，问身旁的老者能否配成一对。髻上簪花，额前花钿取意于唐代彩绘女俑。',
+    from: [-2946.032, 1.492, 858.762],
+    look: [-2947.554, 1.324, 859.723],
+    to: [-2945.063, 1.611, 859.472],
+    target: [-2947.483, 1.217, 859.103],
+    fov: 32,
+    focus: 1.862,
+    reveal: { begin: 0.176, end: 0.503, focus: 2.573, fov: 33.517 },
     night: 0,
     time: 9.19,
-    frames: 56,
-    seconds: 6,
+    frames: 166,
+    seconds: 7.4,
   },
   {
     id: 'camel',
@@ -401,8 +404,14 @@ export const sequence: Shot[] = [
 /** Cuts never change geometry or add an exclusive backdrop. Use the same
  * shadow maps, LOD, articulated cast and shore reflections as free travel. */
 export function compose(v: Viewer, shot: Shot, t: number, cut = false) {
-  const u = Math.max(0, Math.min(1, t)),
-    k = u * 0.79 + u * u * (3 - 2 * u) * 0.21
+  const u = Math.max(0, Math.min(1, t))
+  const { reveal } = shot
+  let k = u * 0.79 + u * u * (3 - 2 * u) * 0.21
+  if (reveal) {
+    const q = Math.max(0, Math.min(1, (u - reveal.begin) / (reveal.end - reveal.begin)))
+    k = 0.285 * k + 0.715 * q * q * (3 - 2 * q)
+  }
+  const fov = shot.fov + ((reveal?.fov ?? shot.fov) - shot.fov) * k
   const mix = (a: Vec, b: Vec, i: number) => a[i] + (b[i] - a[i]) * k
   const x = mix(shot.from, shot.to, 0),
     h = mix(shot.from, shot.to, 1),
@@ -413,11 +422,16 @@ export function compose(v: Viewer, shot: Shot, t: number, cut = false) {
   const { camera, pen } = v
   // Allow a wider vertical field for the same subject on narrow screens.
   const portrait = Math.max(0, Math.min(1, (1.14 - camera.aspect) / 0.66))
-  const fitting = shot.id === 'gate' || shot.id === 'hanyuan' || shot.id === 'horses' ? 2.16 : 1.88
+  const fitting = reveal
+    ? 1.88 + 1.45 * k
+    : shot.id === 'gate' || shot.id === 'hanyuan' || shot.id === 'horses'
+      ? 2.16
+      : 1.88
   const adjusted =
     (2 *
       Math.atan(
-        Math.tan(shot.fov * radians * 0.5) * Math.min(fitting, Math.max(1, 1.41 / camera.aspect)),
+        Math.tan(fov * radians * 0.5) *
+          Math.min(fitting, Math.max(1, (reveal ? 1.49 : 1.41) / camera.aspect)),
       )) /
     radians
   lens(v, adjusted, Math.max(0.048, (h - 2) * 0.008, (h - 174) * 0.367))
@@ -429,7 +443,7 @@ export function compose(v: Viewer, shot: Shot, t: number, cut = false) {
   if (portrait > 0) {
     const reframe: Record<string, [number, number]> = {
       tea: [17, -1.7],
-      shawl: [1.98, 1.55],
+      shawl: [2.37 * (1 - k) - 2.28 * k, 2.1],
       tablet: [0, 1.3],
       threshold: [2.4, 1.24],
       camel: [9.3, -0.9],
@@ -450,6 +464,6 @@ export function compose(v: Viewer, shot: Shot, t: number, cut = false) {
   v.pose = [x, z, h, Math.min(420, 49 + h * 1.23), Math.atan2(x - tx, z - tz) / radians + pan, 0]
   v.fog.density = 0.98 / (1095 + h * 5.47)
   pen.showNearby(camera)
-  v.film.focus.value = shot.focus
+  v.film.focus.value = shot.focus + ((reveal?.focus ?? shot.focus) - shot.focus) * k
   if (cut) v.shadows()
 }

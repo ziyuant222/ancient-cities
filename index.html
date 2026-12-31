@@ -43,7 +43,15 @@
         <button id="bearing" data-action="north" aria-label="朝北" title="朝北">
           <canvas width="1000" height="116"></canvas>
         </button>
+        <div role="status" id="utterance" aria-atomic="true" hidden><span></span><b></b></div>
         <div id="quick">
+          <button
+            data-action="voices"
+            title="开启街巷人声 (B)"
+            aria-label="开启街巷人声"
+            aria-pressed="false"
+            data-icon="silent"
+          ></button>
           <button data-action="night" title="掌灯 (N)" aria-label="掌灯" data-icon="moon"></button>
           <button
             data-action="list"

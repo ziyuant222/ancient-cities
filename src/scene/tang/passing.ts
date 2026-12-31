@@ -12,11 +12,12 @@ export function yieldToRider(
   vz: number,
   current: number,
   seconds: number,
+  walkingSpeed = 1.46,
 ) {
   const c = Math.cos(yaw),
     s = Math.sin(yaw)
-  const ux = s * 1.46 - vx,
-    uz = c * 1.46 - vz
+  const ux = s * walkingSpeed - vx,
+    uz = c * walkingSpeed - vz
   const at = MathUtils.clamp(-(ux * dx + uz * dz) / Math.max(0.2, ux * ux + uz * uz), 0, 0.636)
   const miss = Math.hypot(dx + ux * at, dz + uz * at)
   const forward = dx * s + dz * c,

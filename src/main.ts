@@ -1,4 +1,5 @@
 import { header, proposalBar } from './ui/chrome'
+import { Voices } from './scene/people/voices'
 import { Viewer } from './scene/viewer'
 import { lens } from './scene/travel'
 import { sequence, compose, type Shot } from './scene/tang/journey'
@@ -35,7 +36,15 @@ let detailed = query.get('view') !== 'landmarks'
 let draft: Proposal | undefined
 let lastPublished = city
 let tour:
-  | { index: number; swap: number; paused: boolean; remaining: number; shot?: Shot; start?: number }
+  | {
+      index: number
+      swap: number
+      paused: boolean
+      remaining: number
+      shot?: Shot
+      start?: number
+      exchange?: boolean
+    }
   | undefined
 let v: Viewer
 let nav: Navigation
@@ -207,7 +216,7 @@ function filmVisit(i = 0) {
     return
   }
   const duration = shot.seconds * 1000
-  const start = v.activity.cue(shot.id, shot.time)
+  const start = v.activity.cue(shot.id, shot.time, shot.seconds)
   tour = {
     index: i,
     swap: performance.now() + duration,
@@ -242,6 +251,23 @@ function visit(i: number) {
   showTitle()
 }
 const hud = new Instruments()
+const caption = $('#utterance')
+const voices = new Voices(caption, () => {
+  voiceButton()
+  status('街巷人声暂不可用，保留字幕')
+})
+function voiceButton() {
+  tool(
+    'voices',
+    voices.enabled ? 'speaking' : 'silent',
+    voices.waiting
+      ? '正在载入街巷人声，按 B 取消'
+      : (voices.enabled ? '关闭' : '开启') + '街巷人声 (B)',
+  )
+  const button = $('[data-action=voices]')
+  button.setAttribute('aria-pressed', String(voices.enabled))
+  button.setAttribute('aria-busy', String(voices.waiting))
+}
 const pause = $('#pause')
 let quiet = false
 let restful = 0
@@ -291,6 +317,10 @@ function dock() {
    <div class="motion"><b id="speed">0</b><span>km/h</span></div>
    <button class="swap" data-action="switch" title="切换视角 (F)"><kbd>F</kbd>${modeIcon(!air)}${air ? '切换骑马' : '切换飞鸟'}</button></div>`
       : `<div class="dockline">${walk ? item('walk', 'x', '退出步行') : ''}<button data-action="horse">${horseIcon}骑马</button><button data-action="bird">${icon('bird', 21)}飞鸟</button></div>`
+  // Keep the caption above the actual controls as the text wraps or
+  // changes language. Retain the same live region when rebuilding the HUD.
+  if (tour) $('#dock').prepend(caption)
+  else if (caption.parentElement !== $('#hud')) $('#quick').before(caption)
   const hint = (keys: string, action: string) =>
     `<span>${keys
       .split(' ')
@@ -439,6 +469,18 @@ function action(key: string) {
       showTitle()
       break
     }
+    case 'voices':
+      void voices.toggle()?.then(voiceButton)
+      voiceButton()
+      // The first opt-in often follows a visible question. Re-cue the
+      // exchange on the same shot, not the entire tour or a free ride.
+      if (voices.waiting && tour?.shot && tour.exchange && !tour.paused && !reduce.matches) {
+        const { shot } = tour
+        tour.start = v.activity.cue(shot.id, shot.time, shot.seconds)
+        tour.swap = performance.now() + (tour.remaining = shot.seconds * 1000)
+        tour.exchange = false
+      }
+      break
     case 'hud':
       clean(!quiet)
       break
@@ -626,6 +668,10 @@ function tool(action: string, glyph: SymbolName, label: string) {
   el.innerHTML = icon(glyph, 20) + (el.closest('#view-tools') ? label : '')
 }
 function events() {
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) voices.stop()
+  })
+  window.addEventListener('pagehide', () => voices.stop())
   setMenu()
   document
     .querySelectorAll<HTMLElement>('[data-icon]')
@@ -710,6 +756,7 @@ function events() {
     }
     if (!pause.hidden) return
     const commands: Record<string, string> = {
+      KeyB: 'voices',
       KeyM: 'atlas',
       KeyL: 'list',
       KeyT: 'tour',
@@ -790,6 +837,7 @@ function frame(now: number) {
   last = now
   let sceneTime: number | undefined
   if (!modal.open && pause.hidden) {
+    if (tour?.shot && !tour.paused && voices.waiting && !reduce.matches) tour.swap += elapsed
     if (tour && !tour.paused && now > tour.swap) visit(tour.index + 1)
     if (tour?.shot) {
       const { shot, paused, remaining, swap, start } = tour
@@ -810,7 +858,16 @@ function frame(now: number) {
     lastLabel = now
   }
   if (!tour?.shot) v.lighting(dark ? 1 : 0, reduce.matches ? 1 : dt)
+  v.activity.riding = nav.mode === 'horse'
   if (pause.hidden && !modal.open) v.draw(now, sceneTime)
+  const audible = !modal.open && pause.hidden && !document.hidden
+  const line = reduce.matches
+    ? v.activity.narrate(now * 0.001, v.camera, audible && voices.enabled && !voices.waiting)
+    : audible
+      ? v.activity.speaking
+      : undefined
+  if (tour?.shot && line?.exchange) tour.exchange = true
+  voices.update(line, !!tour?.paused && !reduce.matches)
   requestAnimationFrame(frame)
 }
 try {

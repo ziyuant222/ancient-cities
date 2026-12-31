@@ -2,6 +2,7 @@
 import { chromium } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 const dir = process.env.OUT || '.local/changan-frames'
+const cuts = []
 const fps = 24,
   probe = Number(process.env.SAMPLE || 1)
 const width = Number(process.env.WIDTH || 1920),
@@ -58,7 +59,7 @@ const play = async (n, look = [0, 0]) => {
   for (let i = 0; i < n; i++) {
     const snap = id % probe === 0
     const s = await p.evaluate(
-      async ({ i, n, fps, look, snap }) => {
+      async ({ i, n, fps, look, snap, id }) => {
         const t = window.nav.travel
         const f = (s) => s * s * (3 - 2 * s),
           k = f((i + 1) / n) - f(i / n)
@@ -68,10 +69,11 @@ const play = async (n, look = [0, 0]) => {
         }
         window.t += 1000 / fps
         window.animate(window.t)
+        window.recordLine(id)
         if (snap) await new Promise((ok) => requestAnimationFrame(() => ok()))
         return [t.mode, t.x, t.z, t.speed, t.blocked]
       },
-      { i, n, fps, look, snap },
+      { i, n, fps, look, snap, id },
     )
     if (id % fps === 0)
       console.log(id, ...s.map((k) => (typeof k === 'number' ? +k.toFixed(2) : k)))
@@ -87,6 +89,13 @@ try {
   await p.evaluate(async () => {
     await document.fonts.ready
     await window.v.textures.pending()
+    window.lines = []
+    window.recordLine = (frame) => {
+      const line = window.v.activity.speaking
+      if (!line) return
+      const { id, key, age, strength, left, label } = line
+      window.lines.push({ frame, id, key, age, strength, left, label })
+    }
     window.t = 11200
     window.animate(window.t)
   })
@@ -117,7 +126,11 @@ try {
     await p.waitForTimeout(470)
     for (const shot of shots) {
       const { id: name, frames: n } = shot
-      const key = await p.evaluate((shot) => window.v.activity.cue(shot.id, shot.time), shot)
+      const key = await p.evaluate(
+        (shot) => window.v.activity.cue(shot.id, shot.time, shot.frames / 24),
+        shot,
+      )
+      cuts.push({ name, frame: id, frames: n })
       console.log(name, id, '-', id + n - 1)
       for (let i = 0; i < n; i++, id++) {
         if (id % probe !== 0) continue
@@ -127,6 +140,7 @@ try {
             v.lighting(shot.night, 2)
             window.compose(v, shot, i / (shot.frames - 1), true)
             v.draw(11200 + (1000 * (id + 1)) / fps, key + i / fps)
+            window.recordLine(id)
             await new Promise((ok) => requestAnimationFrame(() => ok()))
           },
           { shot, i, id, fps, key },
@@ -134,6 +148,13 @@ try {
         await save()
       }
     }
+  }
+  if (probe === 1) {
+    const lines = await p.evaluate(() => window.lines)
+    writeFileSync(
+      dir + '/record.json',
+      JSON.stringify({ frames: id, fps, cuts, lines }, null, 2) + '\n',
+    )
   }
   console.log('frames', id, 'fps', fps)
 } finally {

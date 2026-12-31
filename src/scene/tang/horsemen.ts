@@ -1,4 +1,5 @@
 import * as T from 'three'
+import type { Traffic } from '../people/itinerary'
 import type { Pen } from '../pen'
 import { courser, coat, stride } from './courser'
 import { randomSource } from '../geometry'
@@ -69,7 +70,7 @@ export class Riders {
   private rider = new T.Object3D()
   private heads = new T.Sphere()
   private mat: T.MeshStandardMaterial
-  private visible: { x: number; z: number; yaw: number }[] = []
+  readonly traffic: Traffic[] = []
   get count() {
     return this.groups.length
   }
@@ -126,7 +127,7 @@ export class Riders {
       k: number,
     ) => void,
   ) {
-    this.visible.length = 0
+    this.traffic.length = 0
     const pos = camera.position
     for (const { mesh } of this.shape) mesh.count = 0
     const range = low ? 313 : 437
@@ -153,8 +154,8 @@ export class Riders {
       const y = this.pen.ground.height(x, z)
       if (y === null) continue
       const ds = pos.distanceToSquared(this.heads.center.set(x, y + 1.2, z))
+      if (ds < 80 ** 2) this.traffic.push({ x, z, yaw, speed: track.speed })
       if (ds > range * range || !view.intersectsSphere(this.heads)) continue
-      this.visible.push({ x, z, yaw })
       const a = phase + (distance / (1.72 * scale)) * Math.PI * 2
       const { mesh, gait } = this.shape[ds < (low ? 22 : 36) ** 2 ? 0 : 1]
       o.position.set(x, y - 0.024, z)
@@ -173,21 +174,6 @@ export class Riders {
       gait.needsUpdate = true
       mesh.instanceMatrix.needsUpdate = true
     }
-  }
-  sidestep(x: number, z: number) {
-    for (const p of this.visible) {
-      const dx = x - p.x,
-        dz = z - p.z
-      if (Math.abs(dx) > 2 || Math.abs(dz) > 2) continue
-      const c = Math.cos(p.yaw),
-        s = Math.sin(p.yaw),
-        l = dx * c - dz * s
-      const weight = 1 - T.MathUtils.smoothstep(Math.abs(dx * s + dz * c), 1, 2)
-      const d = (l > 0 ? 1 : -1) * Math.max(0, 1.04 - Math.abs(l)) * weight
-      x += d * c
-      z -= d * s
-    }
-    return { x, z }
   }
   dispose() {
     for (const { mesh } of this.shape) {

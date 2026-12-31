@@ -8,7 +8,13 @@
 
 [![从西市东北十字街看长安](docs/images/changan-market.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema)
 
-[长安实机短片 · 75 秒](https://ziyuant222.github.io/ancient-cities/changan.mp4) · [四城实机演示 · 33 秒](https://ziyuant222.github.io/ancient-cities/tour.mp4)　按每秒 24 帧从游览场景取样剪接，保留 HUD，静音。游城时不会自动下载这段视频。
+[西市选瓷 · 7 秒带声实机](https://ziyuant222.github.io/ancient-cities/people.mp4) · [18 秒四城人物跟拍](https://ziyuant222.github.io/ancient-cities/cast.mp4) · [长安实机短片 · 82 秒](https://ziyuant222.github.io/ancient-cities/changan.mp4) · [四城实机演示 · 33 秒静音](https://ziyuant222.github.io/ancient-cities/tour.mp4)　短片以每秒 24 帧从同一个三维场景采集，三段有声短片含原创对白和 AI 合成的普通话人声。游城时不会自动下载视频。
+
+**街巷人物**　[到瓷摊听一问一答](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) · [看驼队过街](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) · [人物系统、实机对照与贡献指南](docs/people.md)
+
+| 客人双手托盏 | 老者回话 |
+| --- | --- |
+| [![捧盏](docs/images/changan-shawl.jpg)](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) | [![对话](docs/images/changan-talk.jpg)](https://ziyuant222.github.io/ancient-cities/people.mp4) |
 
 | [唐长安 · 西市](https://ziyuant222.github.io/ancient-cities/?city=changan) | [北宋汴京 · 虹桥](https://ziyuant222.github.io/ancient-cities/?city=bianjing) |
 | --- | --- |
@@ -42,6 +48,7 @@
 | 切城、回起点 | `1` 至 `4`、`R` |
 | 城图、地标册、地标标注 | `M`、`L`、`I` |
 | 长安镜头游览，进入或退出 | `C`。点镜头标题可查地标与依据 |
+| 开关街巷人声 | `B` 或上方的喇叭。默认静音并显示字幕，开启后才加载语音包 |
 | 昼夜、自动导览、环绕观察 | `N`、`T`、`V` |
 | 隐藏或恢复 HUD、保存无 HUD 的 PNG | `H`、`P` |
 | 关闭当前面板或打开菜单 | `Esc` |
@@ -86,12 +93,14 @@ npm run dev
 | `npm run test:browser` | 开发服务器运行时，用本机 Chrome 验证四城与编辑流程，截图保存在 `.local/browser` |
 | `npm run test:ride` | 开发服务器运行时，实测四城骑行、过桥、登台、起降与飞行转向 |
 | `npm run test:cinema` | 开发服务器运行时，用桌面和竖屏窗口逐镜验证长安取景、控制和地标跳转 |
+| `npm run test:people` | 实测两人接话、字幕位置、声道、静音、暂停、减少动态效果和视角切换 |
+| `npm run review:people` | 从各城的实际路线上拍摄人物，输出[全身近景和机位记录](docs/people.md#复查实机动作) |
 | `npm run test:walk` | 开发服务器运行时，实测按键移动、导览自动切换及切换城市后的渲染资源数量 |
 | `npm run review` | 将工作区的城市与 HEAD 对照，按对象列出修改字段及依据数量 |
 | `npm run build` | 执行检查、测试并生成可静态部署的 `dist/` 和 `dist/data/` |
 | `npm run preview` | 本地预览构建产物 |
 
-长安的[坊市布局](src/scene/tang/districts.ts)、[木构与屋瓦](src/scene/tang/joinery.ts)、[衣饰](src/scene/tang/tailor.ts)、[骑队](src/scene/tang/horsemen.ts)、[上元灯轮](src/scene/tang/festival.ts)和[镜头轨迹](src/scene/tang/journey.ts)可以分别修改。想核对尺度或录制镜头，见[长安复原笔记](docs/changan.md)。
+长安的[坊市布局](src/scene/tang/districts.ts)、[木构与屋瓦](src/scene/tang/joinery.ts)、[衣饰](scripts/cast/robes.mjs)、[街巷人物](src/scene/people)、[骑队](src/scene/tang/horsemen.ts)、[上元灯轮](src/scene/tang/festival.ts)和[镜头轨迹](src/scene/tang/journey.ts)可以分别修改。想核对尺度或录制镜头，见[长安复原笔记](docs/changan.md)。
 
 TypeScript 与 Three.js 将[城市记录](cities)变成可浏览的场景。[建筑模板](src/scene/sights.ts)与[街坊生成](src/scene/city.ts)共用种子和局部坐标。[实例化绘制](src/scene/pen.ts)按空间分区批量处理梁柱、屋顶、树木和铺面。[骑行和飞行](src/scene/travel.ts)从同一份建筑几何提取通行范围和高度。[构件用材](src/scene/craft.ts)、[水面与远山](src/scene/horizon.ts)、[灯火](src/scene/lanterns.ts)和[基于深度的光影处理](src/scene/film.ts)都在本地实时运行。浏览器和命令行共用[数据校验与提案逻辑](src/validate.mjs)。Pull Request 触发检查，主分支通过构建后自动部署至 GitHub Pages。
 

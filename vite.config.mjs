@@ -8,7 +8,6 @@ export default defineConfig({
     rollupOptions: {
       output: {
         manualChunks(id) {
-          if (id.includes('/tang/profiles.json')) return 'profiles'
           if (id.includes('/three/build/three.core')) return 'geometry'
           if (id.includes('/three/build/')) return 'graphics'
         },

@@ -838,3 +838,70 @@
     gap: 14px;
   }
 }
+#utterance {
+  position: absolute;
+  bottom: calc(var(--base) + 92px);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(76vw, 600px);
+  text-align: center;
+  text-shadow:
+    0 1px 4px #161109,
+    0 1px 14px #16140f;
+  font: 600 clamp(16px, 1.32vw, 22px)/1.45 var(--serif);
+  letter-spacing: 0.065em;
+  color: #fff8e6;
+  pointer-events: none;
+}
+#utterance span {
+  color: #ffe0a1;
+  font-size: 0.77em;
+  margin-right: 0.91em;
+  white-space: nowrap;
+}
+#utterance b {
+  font-weight: 500;
+}
+#stage.touring #dock #utterance {
+  bottom: calc(100% + clamp(12px, 2.6vh, 29px));
+}
+#stage.touring #tour-text p {
+  margin: 2px 0 5px;
+}
+#quick [data-action='voices'][aria-pressed='true'] {
+  color: #ffdc98;
+}
+@media (max-width: 740px) {
+  #stage.touring #tour-text button {
+    font-size: 23px;
+    margin: 0;
+  }
+  #utterance {
+    max-width: 90vw;
+    bottom: calc(var(--base) + 166px);
+  }
+  #quick {
+    gap: 4px;
+  }
+}
+@media (max-height: 510px) {
+  #utterance {
+    bottom: calc(var(--base) + 83px);
+    font-size: 14px;
+  }
+  #stage.touring #tour-text p,
+  #stage.touring #tour-text small {
+    display: none;
+  }
+  #stage.touring #tour-text button {
+    font-size: 19px;
+    margin: 0;
+  }
+  #stage.touring #hud #dock {
+    gap: 5px;
+  }
+  #stage.touring #dock #utterance {
+    bottom: calc(100% + 6px);
+  }
+}

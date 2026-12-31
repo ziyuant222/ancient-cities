@@ -9,7 +9,7 @@ const vite = await createServer({
   logLevel: 'error',
   appType: 'custom',
   optimizeDeps: { noDiscovery: true, include: [] },
-  server: { middlewareMode: true, hmr: false, watch: null },
+  server: { middlewareMode: true, hmr: false, ws: false, watch: null },
 })
 after(() => vite.close())
 const { Pen, lightState } = await vite.ssrLoadModule('/src/scene/pen.ts')

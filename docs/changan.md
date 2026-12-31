@@ -1,6 +1,6 @@
 # 从西市到龙首原 · 长安复原笔记
 
-[进入西市](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=horse)　[23 镜实时游览](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema)　[全城鸟瞰](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=overview)　[75 秒实机短片](https://ziyuant222.github.io/ancient-cities/changan.mp4)　[逐条查证](https://ziyuant222.github.io/ancient-cities/?city=changan&view=evidence)
+[进入西市](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=horse)　[23 镜实时游览](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema)　[全城鸟瞰](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=overview)　[82 秒实机短片](https://ziyuant222.github.io/ancient-cities/changan.mp4)　[逐条查证](https://ziyuant222.github.io/ancient-cities/?city=changan&view=evidence)
 
 从西市南边骑马向北，左边是煮茶的釜，右边有胡饼和卸货的骆驼。路面上留着两条浅辙。走到东北十字街，能看到驼队横穿街口。再按 **F** 飞过坊墙，朱雀大街的宽度和坊的尺度才显出来。
 
@@ -54,14 +54,16 @@
 
 ## 人怎么穿，马怎么走
 
-| [西市 · 披帛](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) | [朱雀大街 · 骑队](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=horses) |
+| [西市 · 选瓷](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) | [朱雀大街 · 骑队](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=horses) |
 | --- | --- |
 | ![近处可见眉钿、髻发和披帛](images/changan-shawl.jpg) | ![朱雀大街的马匹与骑者](images/changan-horses.jpg) |
 
 - 男装取圆领袍、幞头、窄袖、翻领和靴等不同组合，参考[唐代人物衣装资料](https://www.thepaper.cn/newsDetail_forward_14883743)与[有关胡服的讨论](https://m.thepaper.cn/newsDetail_forward_3837951)。路人的身份、衣色和面貌没有逐一对应到历史人物。
 - 女装取高腰长裙、短衣、高髻与披帛，参考[国家博物馆唐代女俑](https://www.chnmuseum.cn/zp/zpml/kgfjp/202111/t20211116_252272.shtml)、[故宫博物院藏俑](https://www.dpm.org.cn/collection/sculpture/233405.html)及[旅顺博物馆的花钿资料](https://lvshunmuseum.cn/mobile/service_Detail.aspx?ID=69)。披帛搭在肘部，活动时帛端继续下垂。织纹、衣料褶皱和个体配色是创作。
 - 骑姿和马具参看[陕西历史博物馆](https://www.sxhm.com/detail/515.html)、[故宫博物院](https://www.dpm.org.cn/collection/sculpture/228314.html)及[维多利亚国家美术馆藏品](https://www.ngv.vic.gov.au/explore/collection/work/54187/)。近处的马体采用连续曲面，肢体分关节运动，鞍上骑者随步态起伏。常步的落蹄顺序和速度参考[步态研究](https://www.mdpi.com/2076-2615/13/16/2557)和[速度资料](https://pubmed.ncbi.nlm.nih.gov/7574149/)。游戏速度、骑队走哪座桥和进入宫殿的自由度不代表唐代通行制度。
-- 头部和手部使用有明确开放许可的现代基础网格。脸部贴图、网格处理与署名见[素材清单](../public/film/SOURCES.md)。场景按距离切换细节，近处可看见眉眼、眨眼、手指、袍袖和掠过马背的光，远处优先保持轮廓和动作。
+- [四城人物](people.md)从有明确开放许可的全身网格出发。头颈、双手和衣袖随同一具骨架活动。捧盏时手指和手腕跟着盏走，交谈时视线在物件和对方脸上停留。源数据和署名见[素材清单](../public/film/SOURCES.md)。近处可看见眨眼、口型和手指，远处优先保持轮廓和动作。
+
+[听西市瓷摊的一问一答](https://ziyuant222.github.io/ancient-cities/people.mp4)　实时游览时按 **B** 或点喇叭开启街巷人声。默认静音并显示字幕。对白为现代创作，普通话人声由 AI 合成。
 
 ## 安福门外的一夜
 
@@ -81,27 +83,27 @@
 | --- | --- | --- |
 | 0:09 | [西市 · 十字街](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=market) | 俯看西市东北街口。两横两纵的市街把市区分成九个街区。 |
 | 0:12 | [西市 · 风炉煮茶](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=tea) | 釜下燃火，沸水起雾。茶具参考唐代器物，铺面和交易情景为推演。 |
-| 0:15 | [西市 · 绢帛](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=wares) | 斜阳照进檐下的布肆。麻布幌子、绢匹与陶罐分开上色，店址为设想。 |
-| 0:17 | [西市 · 选瓷](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) | 绢帛披肩，髻上簪花。额前的一点朱色取意于唐代彩绘仕女俑。 |
-| 0:19 | [西市 · 驮囊](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=camel) | 驼背两侧分悬货囊与水壶。驮具轮廓取意于唐代三彩骆驼俑。 |
-| 0:22 | [西市 · 商旅](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) | 驼队沿十六米宽的土路穿过街口。留意行人的圆领袍、翻领窄袖与披帛。 |
-| 0:25 | [朱雀街 · 五桥](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=span) | 一渠横穿大街，桥面分五路。木柱、石础和桥台有迹可循，栏杆式样为推演。 |
-| 0:28 | [朱雀街 · 过桥](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=horses) | 沿东侧木桥跟随骑手。幞头、长靴与鞍鞯取意于唐代骑马俑。 |
-| 0:31 | [朱雀街 · 中轴](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=avenue) | 从朱雀门向南望，远处是终南山。到明德门，大街长约五公里，两沟之间的路面宽约一百二十七米。 |
-| 0:34 | [慈恩寺 · 雁塔](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=daci) | 俯瞰晋昌坊内的寺院。塔身采用七层意象，院落只示意大致关系。 |
-| 0:37 | [慈恩寺 · 石楣](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=tablet) | 塔下南门两侧立碑。砖券与门楣保留了深度，碑文留空，券门与塔身外观为推演。 |
-| 0:39 | [大明宫 · 丹凤门](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=gate) | 五条门道依次排开。远望门楼时，也能看见两侧连续的夯土宫墙。 |
-| 0:42 | [丹凤门 · 鸱尾](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=chiwei) | 从城楼脊端向南望长街与终南山。门址出土过鸱尾残片，这里的卷尾和背部短棱取意于馆藏唐鸱尾。 |
-| 0:44 | [大明宫 · 含元殿](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=hanyuan) | 沿殿南御道抬头，殿阁立在龙首原高处。台基、坡道与殿身依次展开。 |
-| 0:47 | [含元殿 · 前檐](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=threshold) | 柱下方础约一米四宽。门窗参考唐代木构实例，铺首、钉列与地砖位置为推演。 |
-| 0:50 | [龙首原 · 南望](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=longshou) | 越过含元殿，御道、水渠、三桥和丹凤门依次铺开。两座建筑的中轴相合，相距约六百一十米。 |
-| 0:53 | [太液池 · 水廊](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=corridor) | 柱列投下长影。水中石础提供廊桥线索，柱高、色彩与屋盖为推演。 |
-| 0:55 | [太液池 · 临水](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=pavilion) | 从池面回望廊亭。水面映出屋脊、勾栏和柱列，倒影随视线移动。 |
-| 0:58 | [太液池 · 莲花瓦当](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=lotustile) | 水榭筒瓦末端压出莲花和珠圈。遗址曾出土莲花瓦当，直径和纹样参考另一件唐代藏品。 |
-| 1:00 | [曲江 · 荷岸](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=lotus) | 城东南的水岸，垂柳与荷叶挡住近处的水面。岸线、花期与植被为意象。 |
-| 1:03 | [安福门 · 踏歌](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dance) | 先天二年上元节，张鷟记下安福门外灯下踏歌的情景。此处取联袖、踏节之意，舞步与队形为创作。 |
-| 1:06 | [安福门 · 灯轮](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=anfu) | 远处是皇城西门，近处是复层灯架。高二十丈见于笔记，数值可能夸饰，层数与锦帛装饰经过推演。 |
-| 1:10 | [西市 · 节夜想象](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dusk) | 借上元放夜设想一段灯市。唐代有市时与夜禁，不能据此推断西市夜夜通宵。 |
+| 0:17 | [西市 · 绢帛](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=wares) | 斜阳照进檐下的布肆。麻布幌子、绢匹与陶罐分开上色，店址为设想。 |
+| 0:19 | [西市 · 选瓷](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=shawl) | 客人捧起青釉盏，问身旁的老者能否配成一对。髻上簪花，额前花钿取意于唐代彩绘女俑。 |
+| 0:26 | [西市 · 驮囊](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=camel) | 驼背两侧分悬货囊与水壶。驮具轮廓取意于唐代三彩骆驼俑。 |
+| 0:28 | [西市 · 商旅](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=street) | 驼队沿十六米宽的土路穿过街口。留意行人的圆领袍、翻领窄袖与披帛。 |
+| 0:32 | [朱雀街 · 五桥](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=span) | 一渠横穿大街，桥面分五路。木柱、石础和桥台有迹可循，栏杆式样为推演。 |
+| 0:35 | [朱雀街 · 过桥](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=horses) | 沿东侧木桥跟随骑手。幞头、长靴与鞍鞯取意于唐代骑马俑。 |
+| 0:38 | [朱雀街 · 中轴](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=avenue) | 从朱雀门向南望，远处是终南山。到明德门，大街长约五公里，两沟之间的路面宽约一百二十七米。 |
+| 0:41 | [慈恩寺 · 雁塔](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=daci) | 俯瞰晋昌坊内的寺院。塔身采用七层意象，院落只示意大致关系。 |
+| 0:44 | [慈恩寺 · 石楣](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=tablet) | 塔下南门两侧立碑。砖券与门楣保留了深度，碑文留空，券门与塔身外观为推演。 |
+| 0:46 | [大明宫 · 丹凤门](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=gate) | 五条门道依次排开。远望门楼时，也能看见两侧连续的夯土宫墙。 |
+| 0:48 | [丹凤门 · 鸱尾](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=chiwei) | 从城楼脊端向南望长街与终南山。门址出土过鸱尾残片，这里的卷尾和背部短棱取意于馆藏唐鸱尾。 |
+| 0:51 | [大明宫 · 含元殿](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=hanyuan) | 沿殿南御道抬头，殿阁立在龙首原高处。台基、坡道与殿身依次展开。 |
+| 0:54 | [含元殿 · 前檐](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=threshold) | 柱下方础约一米四宽。门窗参考唐代木构实例，铺首、钉列与地砖位置为推演。 |
+| 0:56 | [龙首原 · 南望](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=longshou) | 越过含元殿，御道、水渠、三桥和丹凤门依次铺开。两座建筑的中轴相合，相距约六百一十米。 |
+| 0:59 | [太液池 · 水廊](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=corridor) | 柱列投下长影。水中石础提供廊桥线索，柱高、色彩与屋盖为推演。 |
+| 1:02 | [太液池 · 临水](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=pavilion) | 从池面回望廊亭。水面映出屋脊、勾栏和柱列，倒影随视线移动。 |
+| 1:04 | [太液池 · 莲花瓦当](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=lotustile) | 水榭筒瓦末端压出莲花和珠圈。遗址曾出土莲花瓦当，直径和纹样参考另一件唐代藏品。 |
+| 1:07 | [曲江 · 荷岸](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=lotus) | 城东南的水岸，垂柳与荷叶挡住近处的水面。岸线、花期与植被为意象。 |
+| 1:10 | [安福门 · 踏歌](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dance) | 先天二年上元节，张鷟记下安福门外灯下踏歌的情景。此处取联袖、踏节之意，舞步与队形为创作。 |
+| 1:13 | [安福门 · 灯轮](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=anfu) | 远处是皇城西门，近处是复层灯架。高二十丈见于笔记，数值可能夸饰，层数与锦帛装饰经过推演。 |
+| 1:17 | [西市 · 节夜想象](https://ziyuant222.github.io/ancient-cities/?city=changan&mode=cinema&shot=dusk) | 借上元放夜设想一段灯市。唐代有市时与夜禁，不能据此推断西市夜夜通宵。 |
 
 ## 怎样复查和修改
 
@@ -119,8 +121,12 @@
 npm run test:cinema
 npm run test:ride
 npm run test:walk
+npm run test:people
 node scripts/changan-reel.mjs
-ffmpeg -framerate 24 -i .local/changan-frames/%04d.jpg -c:v libx264 \
-  -crf 21 -maxrate 4750k -bufsize 8500k -preset slow -pix_fmt yuv420p \
-  -movflags +faststart -an .local/changan.mp4
+node scripts/reel-audio.mjs .local/changan-frames
+ffmpeg -framerate 24 -i .local/changan-frames/%04d.jpg \
+  -i .local/changan-frames/dialogue.wav -i .local/changan-frames/dialogue.srt \
+  -c:v libx264 -crf 21 -maxrate 4750k -bufsize 8500k -preset slow -pix_fmt yuv420p \
+  -c:a aac -b:a 128k -c:s mov_text -metadata:s:s:0 language=zho \
+  -metadata comment="城阙志原创对白，AI 合成普通话人声" -movflags +faststart .local/changan.mp4
 ```

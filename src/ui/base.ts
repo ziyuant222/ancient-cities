@@ -1,5 +1,7 @@
 import {
   createElement,
+  Volume2,
+  VolumeX,
   Menu,
   ArrowDown,
   ArrowUp,
@@ -85,6 +87,8 @@ export const icons = {
   ok: Check,
   sun: Sun,
   moon: Moon,
+  speaking: Volume2,
+  silent: VolumeX,
   eye: Eye,
   hide: EyeOff,
   edit: SquarePen,

@@ -14,7 +14,12 @@ export type Shop = {
   upper: boolean
   main: boolean
 }
-export type Extra = Location & { pose: 'merchant' | 'patron' | 'talk'; style: number }
+export type Extra = Location & {
+  pose: 'merchant' | 'patron' | 'talk'
+  style: number
+  counter?: Location
+  trade?: number
+}
 export const companions = new WeakMap<Pen, Extra[]>()
 export const kitchens = new WeakMap<Pen, Location[]>()
 const pi = Math.PI,
@@ -147,18 +152,22 @@ function merchandise(
   d.block(plank, 3.54, 1.023)
   if (main) lamps.push(at(plank, -1.578, 0.875, -0.282))
   if (main || p.rand() < 0.36) {
-    actors.push({ ...shopkeeper, pose: 'merchant', style: kind })
+    actors.push({ ...shopkeeper, pose: 'merchant', style: kind, counter: plank, trade: kind })
     if (p.rand() < 0.748)
       actors.push({
         ...at(plank, side * p.rand(0.35, 1.41), 0.09, p.rand(0.96, 1.21), pi + p.rand(-0.54, 0.54)),
         pose: 'patron',
         style: pick(24),
+        counter: plank,
+        trade: kind,
       })
     if (main && p.rand() < 0.43)
       actors.push({
         ...at(plank, -side * p.rand(0.55, 1.48), 0.09, 1.162, pi + p.rand(-0.43, 0.36)),
         pose: 'talk',
         style: pick(24),
+        counter: plank,
+        trade: kind,
       })
     if (kind === 5) steam.push(at(plank, 0.685, 1.443, 0.032))
   }
@@ -346,8 +355,20 @@ export function bazaar(p: Pen, shops: Shop[], west: boolean) {
       d.stamp('货2', tavern, (b) => goods(b, 2), 56)
       d.block(tavern, 3.48, 0.971)
       actors.push(
-        { ...at(tavern, 1.13, 0.1, 1.23, pi - 0.51), style: 3, pose: 'talk' },
-        { ...at(tavern, -0.91, 0.1, 1.05, pi + 0.096), style: 9, pose: 'patron' },
+        {
+          ...at(tavern, 0.934, 0.1, 1.247, pi - 0.51),
+          style: 3,
+          pose: 'talk',
+          counter: tavern,
+          trade: 2,
+        },
+        {
+          ...at(tavern, -0.61, 0.1, 0.966, pi + 0.096),
+          style: 9,
+          pose: 'patron',
+          counter: tavern,
+          trade: 2,
+        },
       )
     }
   }

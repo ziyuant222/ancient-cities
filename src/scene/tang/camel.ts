@@ -1,3 +1,4 @@
+import type { Traffic } from '../people/itinerary'
 import * as T from 'three'
 import { Surface as S, type XYZ, coating } from './joinery'
 import { randomSource } from '../geometry'
@@ -506,7 +507,8 @@ export class Caravan {
   )
   private depth = new T.MeshDepthMaterial({ depthPacking: T.RGBADepthPacking })
   private floor: number
-  private anchors: Location[] = []
+  readonly traffic: Traffic[] = []
+  private front?: XYZ
   private prior: number | undefined
   private elapsed = 0
   private cable(from: XYZ, to: XYZ) {
@@ -563,7 +565,7 @@ export class Caravan {
     if (this.prior !== undefined) this.elapsed += Math.min(0.2, Math.max(0, clock - this.prior))
     this.prior = clock
     const pos = camera.position
-    this.anchors.length = 0
+    this.traffic.length = 0
     const enabled =
       (this.mesh.visible =
       this.guide.visible =
@@ -600,30 +602,24 @@ export class Caravan {
         cs = Math.cos(o.a)
       const nose: XYZ = [o.x + 1.74 * sn * k, o.y + 1.826 * k, o.z + 1.74 * cs * k]
       if (!standing) {
+        if (index === 0) this.front = nose
         this.cable(nose, tie)
         tie = [o.x - 0.731 * sn * k, o.y + 1.422 * k, o.z - 0.731 * cs * k]
       } else this.cable(nose, [o.x + 1.337, this.floor + 0.406, o.z - 2.74])
-      this.anchors.push(o)
+      this.traffic.push({ x: o.x, z: o.z, yaw: o.a, speed: standing ? 0 : 1.029, camel: true })
     }
     this.time.needsUpdate = true
     this.mesh.instanceMatrix.needsUpdate = true
     this.guide.instanceMatrix.needsUpdate = true
   }
-  // Sidestep the moving two-hump animals in body space.
-  clear(x: number, z: number) {
-    for (const o of this.anchors) {
-      const c = Math.cos(o.a),
-        s = Math.sin(o.a),
-        dx = x - o.x,
-        dz = z - o.z
-      const across = c * dx - s * dz,
-        along = dx * s + dz * c
-      if (Math.abs(across) > 1.34 || along < -1.636 || along > 2.314) continue
-      const d = (1.34 - Math.abs(across)) * (across < 0 ? -1 : 1)
-      x += c * d
-      z -= s * d
-    }
-    return { x, z }
+  // The moving end of the first lead follows the fingers of the guide.
+  tie(hand: T.Vector3) {
+    if (!this.front || !this.guide.visible) return
+    const n = this.guide.count
+    this.guide.count = 0
+    this.cable(this.front, [hand.x, hand.y, hand.z])
+    this.guide.count = n
+    this.guide.instanceMatrix.needsUpdate = true
   }
   dispose() {
     this.mesh.dispose()

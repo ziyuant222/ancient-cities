@@ -1,32 +1,13 @@
+import { errand, progress, detour, type Crossing, type Errand } from './people/itinerary'
 import { yieldToRider } from './tang/passing'
-import { Crowd, tailor, type Citizen } from './tang/crowd'
-import { clothing, silk } from './people'
+import { Crowd, tailor, type Citizen } from './people/crowd'
 import * as T from 'three'
 import type { Route } from '../types'
 import type { Pen } from './pen'
 import { randomSource } from './geometry'
 
 const tau = 2 * Math.PI
-const hair = '#2b2323',
-  boot = '#41322f',
-  straw = '#d5a55c',
-  skin = '#d99a71',
-  cream = '#f6e2b6',
-  timber = '#6a3826'
-const fabric = [
-  '#584164',
-  '#b64429',
-  '#224859',
-  '#82a08a',
-  '#a85a38',
-  '#c06a4f',
-  '#4b626a',
-  '#c78f43',
-  '#596d5a',
-  '#455680',
-  '#e4bb8e',
-]
-const trim = ['#eac588', '#9a4935', '#e2aa52', '#7b8565', '#eed6b8', '#c9ba86', '#cc6c46']
+const timber = '#6a3826'
 const sides = [-1, 1]
 
 // A closed path with round ends lets people pass one another and turn without reversing in place.
@@ -90,7 +71,15 @@ function boatHull() {
   return geo
 }
 
-type Actor = { route: Route; phase: number; speed: number; kind: number; k: number }
+type Actor = {
+  errand?: Errand
+  crossing?: Crossing
+  route: Route
+  phase: number
+  speed: number
+  kind: number
+  k: number
+}
 const colors = new Map<string, T.Color>()
 function color(c: string) {
   if (!colors.has(c)) colors.set(c, new T.Color(c))
@@ -106,17 +95,9 @@ export class Activity {
   private body = new T.Object3D()
   private local = new T.Object3D()
   private world = new T.Matrix4()
-  private people = clothing()
   private materials = {
-    cloth: silk(),
     matte: new T.MeshLambertMaterial({ side: T.DoubleSide }),
     glow: new T.MeshBasicMaterial({ color: 0xffd9a5 }),
-    shadow: new T.MeshBasicMaterial({
-      transparent: true,
-      depthWrite: false,
-      opacity: 0.43,
-      side: T.DoubleSide,
-    }),
     foam: new T.MeshBasicMaterial({ transparent: true, depthWrite: false, opacity: 0.45 }),
   }
   private hull = boatHull()
@@ -145,12 +126,35 @@ export class Activity {
         })
       }
     }
-    if (pen.city.extent && pen.textures) {
+    if (pen.textures) {
       this.offsets = new Float32Array(this.actors.length)
       this.crowd = new Crowd(pen, this.group, this.actors.length)
       this.citizens = this.actors.map((a, i) =>
         tailor(12317 * i + a.kind * 191, a.route.kind === 'attendants', a.k),
       )
+      // Small groups share a destination and pace, with staggered steps.
+      // Preserve the total headcount and the contributor's actual path.
+      for (let i = 0; i < this.actors.length; i++) {
+        const a = this.actors[i]
+        if (a.route.kind !== 'walk') continue
+        const b = this.actors[i + 1],
+          person = this.citizens[i]
+        const companion = i % 6 === 2 && b?.route === a.route ? this.citizens[i + 1] : undefined
+        const plan = errand(person, 1.46 / a.speed, a.phase, companion)
+        plan.origin -= progress({ ...plan, side: 0 }, 0).metres / plan.path
+        person.speed = plan.speed
+        a.errand = plan
+        if (companion) {
+          b.errand = {
+            ...plan,
+            origin: plan.origin - 0.797 / plan.path,
+            side: -plan.side,
+            companion: person,
+          }
+          companion.speed = plan.speed
+          i++
+        }
+      }
     }
     const people = this.actors.filter(
       (a) => a.route.kind === 'walk' || a.route.kind === 'attendants',
@@ -173,41 +177,10 @@ export class Activity {
       this.batches[name] = mesh
     }
     const g = pen.shapes
-    for (const [key, geom] of Object.entries(this.people)) {
-      const n = ({ oval: 31, sphere: 4, cap: 2, sleeve: 2 } as Record<string, number>)[key] ?? 1
-      reserve(
-        key,
-        geom,
-        n * people,
-        ['hem', 'tunic', 'sleeve'].includes(key) ? this.materials.cloth : this.materials.matte,
-      )
-    }
-    reserve('block', g.cube, people * 16 + boats * 70)
-    reserve('round', g.pole, people * 10 + boats * 6)
-    reserve('robe', g.trunk, people * 4 + boats * 2)
-    reserve('head', g.crown, people * 9 + boats * 4)
-    reserve('hat', g.spire, people + boats)
+    reserve('block', g.cube, boats * 70)
+    reserve('round', g.pole, boats * 6)
     reserve('hull', this.hull, boats)
     reserve('lamp', g.leaf, boats * 2, this.materials.glow)
-    const shade = this.materials.shadow
-    shade.onBeforeCompile = (shader) => {
-      shader.vertexShader =
-        'varying vec2 footprint;\n' +
-        shader.vertexShader.replace(
-          '#include <begin_vertex>',
-          `#include <begin_vertex>
-        footprint=position.xz;`,
-        )
-      shader.fragmentShader =
-        'varying vec2 footprint;\n' +
-        shader.fragmentShader.replace(
-          '#include <color_fragment>',
-          `#include <color_fragment>
-        float f=length(footprint)*2.;
-        diffuseColor.a*=1.-smoothstep(.19,1.0,f);`,
-        )
-    }
-    reserve('shadow', g.cube, people * 2, shade)
     reserve('trail', g.leaf, boats * 6, this.materials.foam)
     reserve('bird', g.leaf, 70)
   }
@@ -241,223 +214,6 @@ export class Activity {
     batch.setMatrixAt(batch.count, this.world)
     batch.setColorAt(batch.count, color(c))
     batch.count++
-  }
-  private walker(a: Actor, t: number, near: boolean) {
-    const guard = a.route.kind === 'attendants',
-      n = a.kind
-    const capital = this.pen.city.theme === 'capital',
-      tang = this.pen.city.theme === 'tang'
-    const female = !guard && n % 4 === 1,
-      officer = guard || n % 9 === 0
-    const coat = guard
-      ? capital
-        ? '#4b4458'
-        : tang
-          ? '#813126'
-          : '#7b3831'
-      : fabric[n % fabric.length]
-    const lining = guard ? '#c39b54' : trim[n % trim.length]
-    const top = female ? lining : coat
-    const q = guard ? 0 : t * 6.21 + a.phase * 71,
-      step = guard ? 0 : Math.sin(q),
-      breath = Math.sin(t * 1.917 + a.phase * 162)
-    const lift = 0.027 * Math.abs(step)
-    const collar = lift + 0.003 * breath
-    const skin = female ? '#d0a17b' : n % 3 ? '#b98964' : '#c1906d'
-    const belt = female ? 1.139 : 1.013,
-      hemY = female ? 0.104 : guard ? 0.246 : 0.19
-    const tall = belt - hemY
-    const swish = step * 0.066,
-      lean = guard ? 0 : 0.049
-    const b = this.part.bind(this)
-    const { x, z, y: ground } = this.body.position
-    const g = this.pen.ground
-    const aZ = Math.cos(this.body.rotation.y),
-      aX = Math.sin(this.body.rotation.y)
-    const forward = g.height(x + aX * 0.42, z + aZ * 0.42) ?? ground
-    const back = g.height(x - aX * 0.42, z - aZ * 0.42) ?? ground
-    const pitch = Math.abs(forward - back) < 0.75 ? -Math.atan2(forward - back, 0.84) : 0
-    b('shadow', '#170f09', -0.012, 0.046, 0.01, 1.12, 0.002, 0.922, pitch)
-    const sun = this.pen.uniforms.sun.value
-    const angle = Math.atan2(-sun.x, -sun.z) - this.body.rotation.y
-    const length = Math.min(6.4, 1.64 / Math.max(sun.y, 0.1))
-    if (Math.abs(this.body.position.y - 0.1) < 0.06)
-      b(
-        'shadow',
-        '#271c16',
-        0.421 * length * Math.sin(angle),
-        0.016,
-        0.421 * length * Math.cos(angle),
-        0.93,
-        0.002,
-        length * 1.17,
-        0,
-        angle,
-      )
-    else if (near) b('shadow', '#1b1812', 0, 0.049, -0.09, 0.74, 0.003, 1.19, pitch)
-    b(
-      'hem',
-      coat,
-      0,
-      (belt + hemY) / 2 + lift,
-      -0.021,
-      female ? 0.61 : 0.58,
-      tall + 0.02,
-      0.588,
-      swish,
-      -step * 0.079,
-    )
-    b('tunic', top, 0, 1.238 + collar, 0.023, 0.451, 0.556, 0.306, lean, -0.104 * step)
-    b(
-      'round',
-      female ? '#74392e' : guard ? '#392521' : lining,
-      0,
-      belt + lift,
-      0.011,
-      0.402,
-      0.078,
-      0.319,
-    )
-    const y = 1.605 + collar
-    b('round', skin, 0, y - 0.117, 0.023, 0.114, 0.156, 0.124)
-    b(near ? 'face' : 'oval', skin, 0, y, 0.039, 0.186, 0.235, 0.224, -0.033)
-    b('sphere', hair, 0, y + 0.049, -0.004, 0.199, 0.185, 0.213)
-    b('sphere', hair, 0, y + 0.088, 0.059, 0.189, 0.123, 0.184, 0.094)
-    if (officer) {
-      if (capital) {
-        b('hat', '#27211e', 0, y + 0.144, 0.012, 0.42, 0.096, 0.42)
-        b('cap', '#812d20', 0, y + 0.166, 0.012, 0.231, 0.122, 0.241)
-        b('oval', '#d39752', 0, y + 0.242, 0.012, 0.038, 0.051, 0.038)
-      } else {
-        b('cap', hair, 0, y + 0.157, 0.018, 0.237, 0.177, 0.239)
-        b('round', '#221e1b', 0, y + 0.101, 0.02, 0.246, 0.059, 0.238)
-        for (const s of sides)
-          b(
-            'oval',
-            hair,
-            s * (tang ? 0.121 : 0.199),
-            y + 0.123,
-            -0.073,
-            tang ? 0.12 : 0.299,
-            0.019,
-            0.053,
-            0,
-            0.24 * s,
-            tang ? -0.46 * s : 0.065 * s,
-          )
-      }
-    } else if (n % 3 === 0) {
-      b('hat', '#997948', 0, y + 0.167, 0.02, 0.628, 0.193, 0.621, 0.061)
-      if (near) b('round', '#b49359', 0, y + 0.086, 0.01, 0.558, 0.021, 0.548, 0.058)
-    } else {
-      b('sphere', hair, 0, y + 0.15, -0.051, 0.125, 0.114, 0.119)
-      if (female && near)
-        b('oval', lining, 0.003, y + 0.161, -0.032, 0.289, 0.014, 0.018, 0, 0, 0.248)
-      if (capital && !female) b('oval', hair, 0, y - 0.182, -0.134, 0.042, 0.528, 0.043, 0.142)
-    }
-    if (near) {
-      for (const s of sides) {
-        b('oval', skin, s * 0.084, y - 0.017, 0.035, 0.031, 0.061, 0.024, -0.15)
-        b(
-          'oval',
-          '#30241f',
-          s * 0.031,
-          y + 0.004,
-          0.14,
-          0.029,
-          0.008,
-          0.008,
-          -0.04,
-          s * 0.26,
-          0.048 * s,
-        )
-        b('oval', '#1b1715', s * 0.03, y + 0.005, 0.142, 0.011, 0.011, 0.008)
-        b('oval', hair, s * 0.037, y + 0.023, 0.139, 0.043, 0.007, 0.009, 0, 0.319 * s, -0.075 * s)
-      }
-      b('oval', '#8d4c3c', 0, y - 0.058, 0.153, 0.052, 0.009, 0.007)
-      if (!female && n % 5 === 0) b('oval', hair, 0, y - 0.113, 0.117, 0.063, 0.102, 0.041, -0.043)
-      if (!guard || !capital) {
-        b('oval', '#d7c4a1', -0.051, 1.416 + collar, 0.157, 0.045, 0.242, 0.032, 0.28, 0, 0.633)
-        b(
-          'oval',
-          female ? cream : '#c1aa82',
-          0.055,
-          1.389 + collar,
-          0.167,
-          0.051,
-          0.286,
-          0.031,
-          0.22,
-          0,
-          -0.704,
-        )
-      }
-      if (guard) b('block', lining, 0, belt + lift, 0.176, 0.08, 0.051, 0.014)
-    }
-    for (const s of sides) {
-      const forward = step * s,
-        up = guard ? 0 : Math.max(0, s * Math.cos(q)),
-        knee = up * 0.12
-      const feet = 0.052 + up * 0.095
-      b(
-        'oval',
-        boot,
-        s * 0.103,
-        feet,
-        0.26 * forward + 0.053,
-        0.115,
-        0.103,
-        0.268,
-        -forward * 0.207 + up * 0.247,
-      )
-      b(
-        'oval',
-        boot,
-        s * 0.102,
-        feet + 0.17,
-        0.211 * forward + knee * 0.4,
-        0.132,
-        0.392,
-        0.153,
-        -forward * 0.328 - knee,
-      )
-      const arm = guard ? (s === 1 ? -0.53 : -0.31) : forward * 0.389
-      const waistZ = guard ? (s === 1 ? 0.153 : 0.1) : 0.012 - forward * 0.119
-      b('sleeve', top, 0.231 * s, 1.18 + collar, waistZ, 0.19, 0.537, 0.276, arm, 0, s * 0.128)
-      if (near) {
-        b(
-          'oval',
-          top,
-          0.251 * s,
-          1.021 + collar,
-          waistZ + 0.105 - Math.sin(arm) * 0.18,
-          0.163,
-          0.296,
-          0.312,
-          0.59 + arm * 0.7,
-        )
-        b(
-          'oval',
-          skin,
-          0.258 * s,
-          0.995 + collar,
-          waistZ + 0.215 - Math.sin(arm) * 0.186,
-          0.076,
-          0.118,
-          0.099,
-          1 + arm,
-        )
-      }
-    }
-    if (guard) {
-      b('round', timber, 0.276, 1.32, 0.414, 0.043, 2.62, 0.043)
-      b('spear', '#8c8373', 0.276, 2.741, 0.414, 0.084, 0.265, 0.079)
-      b('robe', '#792b1c', 0.276, 2.48, 0.414, 0.099, 0.23, 0.114)
-    } else if (n % 5 === 2 && near) {
-      b('round', '#95643b', 0, 1.063 + lift, -0.268, 0.407, 0.478, 0.282)
-      for (let j = 0; j < 5; j++)
-        b('round', straw, 0, 0.842 + 0.114 * j + lift, -0.268, 0.421, 0.023, 0.291)
-    }
   }
   private boat(a: Actor, t: number) {
     const sail = a.route.kind === 'sail'
@@ -571,22 +327,6 @@ export class Activity {
       this.part('block', timber, s * 1.131, 1.95, 0.98, 0.116, 2.76, 0.114)
       this.part('lamp', '#ff601c', s * 1.134, 2.52, 1.29, 0.469, 0.794, 0.47)
     }
-    this.part('robe', a.kind % 2 ? '#2f4a52' : '#844033', -0.34, 1.389, 3.14, 0.686, 1.134, 0.52)
-    this.part('head', skin, -0.33, 2.162, 3.14, 0.46, 0.509, 0.452)
-    this.part('hat', straw, -0.33, 2.431, 3.14, 0.996, 0.45, 0.996)
-    this.part(
-      'block',
-      timber,
-      -1.204,
-      1.411,
-      2.55,
-      0.087,
-      4.95,
-      0.094,
-      0.32 + ripple * 0.37,
-      0,
-      -0.394,
-    )
   }
   private birds(t: number, focusX: number, focusZ: number) {
     for (let i = 0; i < 13; i++) {
@@ -634,16 +374,43 @@ export class Activity {
       }
     }
   }
-  cue(id: string, start: number) {
+  set riding(active: boolean) {
+    if (this.crowd) this.crowd.street.riding = active
+  }
+  get speaking() {
+    return this.group.visible ? this.crowd?.street.speaking : undefined
+  }
+  // In reduced motion mode the renderer may not run for many seconds.
+  // Keep an independent, opt-in audio clock over the last fixed tableau.
+  private stillAudio = false
+  narrate(now: number, camera: T.Camera, enabled: boolean) {
+    if (!enabled || !this.group.visible || !this.crowd) {
+      this.stillAudio = false
+      return
+    }
+    if (!this.stillAudio) this.crowd.street.reset(now)
+    this.stillAudio = true
+    return this.crowd.narrate(now, camera)
+  }
+  cue(id: string, start: number, duration = Infinity) {
+    this.stillAudio = false
+    for (const a of this.actors) a.crossing = undefined
     this.time = -Infinity
     if (id === 'street') this.crowd?.caravan?.crossStreet()
-    if (id === 'horses' && this.crowd) return this.crowd.riders.timeAtBridge()
+    if (id === 'horses' && this.crowd?.riders) start = this.crowd.riders.timeAtBridge()
+    this.crowd?.street.reset(start, duration)
     return start
   }
   private frustum = new T.Frustum()
   private box = new T.Sphere()
   update(t: number, camera: T.Camera, low: boolean, still: boolean) {
-    if (!still && t >= this.time && t - this.time < (low ? 1 / 26 : 1 / 52)) return
+    if (
+      !still &&
+      t >= this.time &&
+      t - this.time < (low ? 1 / 26 : 1 / 52) &&
+      camera.position.distanceToSquared(this.lastEye) < 1.21
+    )
+      return
     const dt = t - this.time
     const continuous =
       dt > 0 && dt < 0.284 && camera.position.distanceToSquared(this.lastEye) < (dt * 21.31) ** 2
@@ -659,10 +426,17 @@ export class Activity {
     for (const b of Object.values(this.batches)) b.count = 0
     const clock = t
     this.crowd?.begin(clock, camera, low, this.frustum)
+    const traffic = [
+      ...(this.crowd?.caravan?.traffic ?? []),
+      ...(this.crowd?.riders?.traffic ?? []),
+    ]
     for (const [index, a] of this.actors.entries()) {
       const { route } = a
       const boat = route.kind === 'skiff' || route.kind === 'sail'
-      const { x, z, yaw } = track(route, clock * a.speed + a.phase)
+      const plan = a.errand
+      const motion = plan && progress(plan, clock - (a.crossing?.lost ?? 0))
+      const u = motion ? plan!.origin + motion.metres / plan!.path : clock * a.speed + a.phase
+      const { x, z, yaw } = track(route, u - Math.floor(u))
       // Do the cheap plan-distance check before querying distant bridges.
       const limit = boat ? 590 : low ? 282 : 404
       if (Math.abs(x - camera.position.x) > limit || Math.abs(z - camera.position.z) > limit)
@@ -672,7 +446,8 @@ export class Activity {
       this.box.radius = boat ? 18 : 4
       this.box.center.set(x, y + 1, z)
       const distSq = camera.position.distanceToSquared(this.box.center)
-      if (distSq > limit ** 2 || !this.frustum.intersectsSphere(this.box)) continue
+      if (distSq > limit ** 2 || (distSq > 17 ** 2 && !this.frustum.intersectsSphere(this.box)))
+        continue
       if (boat) {
         this.base(
           x,
@@ -683,25 +458,36 @@ export class Activity {
           0.039 * Math.sin(clock * 1.33 + a.phase * 43),
         )
         this.boat(a, clock)
+        this.crowd?.boatman(this.citizens[index], this.body.matrix, distSq, a.phase * 21)
       } else {
         // Let passing figures step to one side instead of passing through the camera.
         let px = x,
           pz = z
         let heading = yaw
+        if (this.crowd && plan?.side) {
+          const across = plan.side * (1 + 0.37 * (motion?.abreast ?? 0))
+          const ax = px + across * Math.cos(yaw),
+            az = pz - across * Math.sin(yaw)
+          if (this.pen.ground.canStep(ax, az, y)) {
+            px = ax
+            pz = az
+          }
+        }
         if (this.crowd && route.kind === 'walk') {
           if (distSq < 24 ** 2 && Math.abs(y - camera.position.y) < 3.25) {
             const prev = this.offsets[index]
             const avoid = yieldToRider(
-              x - camera.position.x,
-              z - camera.position.z,
+              px - camera.position.x,
+              pz - camera.position.z,
               yaw,
               vx,
               vz,
               prev,
               continuous ? dt : 0,
+              motion?.speed,
             )
-            const ax = x + avoid * Math.cos(yaw),
-              az = z - avoid * Math.sin(yaw)
+            const ax = px + avoid * Math.cos(yaw),
+              az = pz - avoid * Math.sin(yaw)
             if (this.pen.ground.canStep(ax, az, y)) {
               px = ax
               pz = az
@@ -709,52 +495,40 @@ export class Activity {
               if (continuous) heading += Math.atan2(avoid - prev, 1.46 * dt) * 0.587
             } else this.offsets[index] = 0
           } else this.offsets[index] = 0
-        } else if (distSq < 34 && route.kind === 'walk') {
-          const dx = x - camera.position.x,
-            dz = z - camera.position.z
-          const push = Math.max(0, 1.726 - Math.hypot(dx, dz) * 0.425)
-          const side = (dx * Math.cos(yaw) - dz * Math.sin(yaw) >= 0 ? 1 : -1) * push
-          px += side * Math.cos(yaw)
-          pz -= side * Math.sin(yaw)
-          if (!this.pen.ground.canStep(px, pz, y)) {
-            px = x
-            pz = z
-          }
         }
         if (this.crowd) {
-          if (route.kind === 'walk' && this.crowd.caravan) {
-            const side = this.crowd.caravan.clear(px, pz)
-            if (this.pen.ground.canStep(side.x, side.z, y)) {
-              px = side.x
-              pz = side.z
-            }
-          }
-          if (route.kind === 'walk') {
-            const side = this.crowd.riders.sidestep(px, pz)
-            if (this.pen.ground.canStep(side.x, side.z, y)) {
-              px = side.x
-              pz = side.z
+          if (motion && (traffic.length || a.crossing) && distSq < 64 ** 2) {
+            const crossing = (a.crossing ??= { x: 0, z: 0, t: -Infinity, lost: 0 })
+            const wait = detour(crossing, px, pz, yaw, t, traffic)
+            motion.speed *= 1 - wait
+            motion.watch = Math.max(motion.watch, wait)
+            if (this.pen.ground.canStep(px + crossing.x, pz + crossing.z, y)) {
+              px += crossing.x
+              pz += crossing.z
             }
           }
           const person = this.citizens[index]
-          this.crowd.place(
+          const act = this.crowd.place(
             person,
             px,
             this.pen.ground.height(px, pz) ?? y,
             pz,
             heading,
             distSq,
-            route.kind === 'attendants' ? 1 : 0,
-            low,
+            route.kind === 'attendants' ? 'stand' : 'walk',
           )
-          continue
+          if (plan && motion) {
+            act.speed = motion.speed
+            act.pause = motion.watch
+            act.together = motion.watch * motion.abreast
+            act.partner = plan.companion
+          }
         }
-        this.base(px, this.pen.ground.height(px, pz) ?? y, pz, yaw, a.k)
-        this.walker(a, clock, distSq < 95 * 95)
       }
     }
     const [X, Z] = this.pen.city.home
-    this.crowd?.finish(camera, this.frustum, low)
+    if (!still) this.stillAudio = false
+    this.crowd?.finish(camera, this.frustum, low, still)
     this.birds(clock, X, Z)
     for (const batch of Object.values(this.batches)) {
       batch.visible = batch.count !== 0
@@ -767,7 +541,6 @@ export class Activity {
     this.crowd?.dispose()
     for (const mesh of Object.values(this.batches)) mesh.dispose()
     for (const mat of Object.values(this.materials)) mat.dispose()
-    for (const g of Object.values(this.people)) g.dispose()
     this.hull.dispose()
     this.group.clear()
   }
